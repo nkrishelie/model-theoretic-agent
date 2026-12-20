@@ -217,6 +217,9 @@ export interface SensorLogEntry {
   codeInt: number;
   explainedPct: number;
   mse: number;
+  actionLabelRu?: string;
+  actionLabelEn?: string;
+  godsEyeLabel?: string;
 }
 
 export interface DiagramNode {
@@ -263,6 +266,9 @@ export interface NarrativeEntry {
   memoryTextEn: string;
   theoryTextRu: string;
   theoryTextEn: string;
+  actionLabelRu?: string;
+  actionLabelEn?: string;
+  godsEyeLabel?: string;
   highlight?: 'packing_started' | 'axiom_confirmed' | 'axiom_refuted' | 'reduct' | 'optics';
 }
 
@@ -292,6 +298,7 @@ export interface UniversalSnapshot {
   tick: number;
   cartridgeId: CartridgeId;
   pca: PCASnapshot;
+  lastRawBits: number[];
   lastPacket: PipelinePacket | null;
   sensorLog: SensorLogEntry[];
   primaryPairs: PrimaryBitPair[];

@@ -251,16 +251,23 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                onClose();
-                onOpenLean();
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/45 text-cyan-200 text-[11px] font-medium"
-            >
-              <FileCode2 className="w-3.5 h-3.5" />
-              {lang === 'ru' ? 'Экспорт в Lean 4' : 'Export Lean 4'}
-            </button>
+            {leanPrunedAxioms.length > 0 && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenLean();
+                }}
+                title={
+                  lang === 'ru'
+                    ? 'В браузере работают сертифицированные правила отсева; этот .lean-файл содержит полные доказательства без sorry для проверки в Lean 4.'
+                    : 'The browser executes certified pruning rules; this .lean file contains complete zero-sorry proofs checkable in Lean 4.'
+                }
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/45 text-cyan-200 text-[11px] font-medium"
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                {lang === 'ru' ? 'Доказательства отсева (.lean)' : 'Pruning proofs (.lean)'}
+              </button>
+            )}
             <button
               onClick={onClose}
               className="text-slate-400 hover:text-slate-200 p-1 rounded"

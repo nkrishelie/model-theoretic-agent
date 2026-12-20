@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   FastForward,
-  FileCode2,
   HelpCircle,
   Maximize2,
   Pause,
@@ -1112,89 +1111,78 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </>
             ) : (
               <>
-                <div className="flex items-center justify-between shrink-0">
+                <div className="flex items-center justify-between gap-2 shrink-0">
                   <RichTooltip
-                    title={lang === 'ru' ? 'Датчик и сжатие PCA в 10 бит' : 'Detector & PCA 10-bit Compression'}
+                    title={lang === 'ru' ? 'Единый дискретный датчик w_t' : 'Single Discrete Detector w_t'}
                     body={
                       lang === 'ru'
-                        ? 'Нейрокодек ЦНС сжимает все наблюдаемое поле через главные компоненты (Jacobi PCA) в единый 10-битный вектор рецептора z_t.'
-                        : 'CNS codec compresses the entire observable field via Jacobi PCA into a fixed 10-bit receptor vector z_t.'
+                        ? 'Единственный датчик системы: напрямую кодирует наблюдаемое состояние мира в битовый кадр w_t ∈ {0,1}^D без повторного сжатия.'
+                        : 'The single detector of the system: directly encodes the observed world state into a binary frame w_t ∈ {0,1}^D with no secondary compression.'
                     }
                   >
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5 cursor-help">
                       <Cpu className="w-3.5 h-3.5" />
-                      {lang === 'ru' ? `Датчик (${pca.rawDim}D) → PCA 10 бит` : `Detector (${pca.rawDim}D) → PCA 10b`}
+                      {lang === 'ru' ? `Датчик (кадр w_t · ${pca.rawDim} бит)` : `Detector (frame w_t · ${pca.rawDim} bits)`}
                     </span>
                   </RichTooltip>
-                  <RichTooltip
-                    title={lang === 'ru' ? 'Качество сжатия PCA' : 'PCA Compression Quality'}
-                    body={
-                      lang === 'ru'
-                        ? '• % var — доля дисперсии (информации) сырого кадра w_t, удержанная 10 главными компонентами.\n• MSE — среднеквадратичная ошибка восстановления кадра из 10-битного кода (0.000 = без потерь).'
-                        : '• % var — fraction of variance (information) of raw frame w_t retained by the 10 principal components.\n• MSE — mean squared reconstruction error from the 10-bit code (0.000 = lossless).'
-                    }
-                  >
-                    <span className="text-[10px] font-mono text-emerald-300 underline decoration-dotted decoration-emerald-500/50 cursor-help">
-                      {Math.round(pca.totalExplained10 * 100)}% var · MSE {pca.reconstructionMse.toFixed(3)}
+                  {snap.droppedFeatures.length > 0 && (
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-amber-200">
+                      {lang === 'ru' ? `редукт: ${snap.droppedFeatures.join(', ')}` : `reduct: ${snap.droppedFeatures.join(', ')}`}
                     </span>
-                  </RichTooltip>
+                  )}
                 </div>
 
-                {/* 10-bit vector + eigenvalue bars side by side */}
-                <div className="grid grid-cols-12 gap-2 items-end shrink-0">
-                  <div className="col-span-7 space-y-1">
-                    <div className="text-[9px] font-mono text-slate-400">
-                      {lang === 'ru' ? 'Сжатый выход датчика z_t ∈ {0,1}¹⁰' : 'Compressed output z_t ∈ {0,1}¹⁰'} (#{pca.lastCodeInt})
-                    </div>
-                    <div className="grid grid-cols-10 gap-0.5">
-                      {pca.lastCodeBits.map((b, i) => (
-                        <RichTooltip
+                {/* Last physical action executed in world terms */}
+                {snap.sensorLog.length > 0 && (
+                  <div className="rounded-md border border-slate-800/90 bg-slate-950/75 px-2 py-1 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono shrink-0">
+                    <span className="text-slate-400">
+                      {lang === 'ru' ? 'Действие:' : 'Action:'}{' '}
+                      <span className="text-cyan-200 font-semibold">
+                        {lang === 'ru'
+                          ? snap.sensorLog[0].actionLabelRu ?? '—'
+                          : snap.sensorLog[0].actionLabelEn ?? '—'}
+                      </span>
+                    </span>
+                    {godsEye && snap.sensorLog[0].godsEyeLabel && (
+                      <span className="text-violet-300 truncate max-w-[200px]">
+                        {snap.sensorLog[0].godsEyeLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Direct D-bit detector readout (single sensor, no PCA squeeze) */}
+                <div className="flex flex-wrap gap-0.5 shrink-0">
+                  {snap.lastRawBits.length === 0 ? (
+                    <span className="text-[10px] font-mono text-slate-500 italic">
+                      {lang === 'ru' ? 'Ожидается первый кадр датчика…' : 'Waiting for first detector frame…'}
+                    </span>
+                  ) : (
+                    snap.lastRawBits.map((b, i) => {
+                      const dropped = snap.droppedFeatures.includes(`bit#${i}`);
+                      return (
+                        <span
                           key={i}
-                          title={`PC${i + 1} (бит b_${i})`}
-                          formula={`λ_${i + 1} = ${(pca.eigenvalues[i] ?? 0).toFixed(4)} (${((pca.explainedRatio[i] ?? 0) * 100).toFixed(1)}%)`}
-                          body={
-                            lang === 'ru'
-                              ? 'Знак проекции сырого вектора w_t на главную компоненту.'
-                              : 'Quantized sign of raw vector w_t projected onto this principal component.'
+                          title={
+                            dropped
+                              ? lang === 'ru'
+                                ? `bit#${i} = ${b} (отброшен редуктом как шумовой)`
+                                : `bit#${i} = ${b} (dropped as noise by reduct)`
+                              : `bit#${i} = ${b}`
                           }
+                          className={`w-4 h-4 rounded border font-mono text-[9px] flex items-center justify-center ${
+                            dropped
+                              ? 'bg-amber-950/50 border-amber-500/40 text-amber-300 line-through'
+                              : b === 1
+                              ? 'bg-cyan-500/25 border-cyan-400/70 text-cyan-200 font-bold'
+                              : 'bg-slate-950 border-slate-800 text-slate-600'
+                          }`}
                         >
-                          <div
-                            className={`w-full h-6 rounded border font-mono text-[10px] flex items-center justify-center cursor-help ${
-                              b === 1
-                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200 font-bold'
-                                : 'bg-slate-950 border-slate-800 text-slate-600'
-                            }`}
-                          >
-                            {b}
-                          </div>
-                        </RichTooltip>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="col-span-5 space-y-1">
-                    <RichTooltip
-                      title={lang === 'ru' ? 'Спектр главных компонент PCA' : 'PCA Eigenvalue Spectrum'}
-                      body={
-                        lang === 'ru'
-                          ? 'Каждый столбец показывает долю дисперсии λ_k / Σλ_i, которую объясняет k-я главная компонента (PC1..PC10). Если энергия сосредоточена в первых столбцах, сжатие почти без потерь.'
-                          : 'Each bar shows the variance share λ_k / Σλ_i captured by principal component PC1..PC10. Energy concentrated in the first bars means nearly lossless compression.'
-                      }
-                    >
-                      <div className="text-[9px] font-mono text-slate-400 truncate underline decoration-dotted decoration-slate-600 cursor-help">
-                        {lang === 'ru' ? 'Спектр PCA (вклад 10 комп.)' : 'PCA spectrum (10 PCs)'}
-                      </div>
-                    </RichTooltip>
-                    <div className="flex items-end gap-0.5 h-8 bg-slate-950/70 border border-slate-800 rounded p-1">
-                      {pca.explainedRatio.map((r, i) => (
-                        <div key={i} className="flex-1 h-full flex items-end" title={`PC${i + 1}: ${(r * 100).toFixed(1)}%`}>
-                          <div
-                            className="w-full rounded-t bg-gradient-to-t from-indigo-600 to-cyan-400"
-                            style={{ height: `${Math.max(6, Math.min(100, r * 240))}%` }}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                          {b}
+                        </span>
+                      );
+                    })
+                  )}
                 </div>
               </>
             )}
@@ -1207,13 +1195,13 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                     ? 'Лог кадров ПЗС (эпоха → центроид):'
                     : 'CCD frame log (epoch → centroid):'
                   : lang === 'ru'
-                  ? 'Лог датчика (u_t → w_t → z_t [10 бит]):'
-                  : 'Sensor log (u_t → w_t → z_t [10b]):'}
+                  ? 'Лог датчика (такт · команда · действие · w_t):'
+                  : 'Sensor log (tick · cmd · action · w_t):'}
               </div>
               <div className="flex-1 overflow-y-auto space-y-1 pr-1 font-mono text-[10px]">
                 {snap.sensorLog.length === 0 ? (
                   <div className="text-slate-500 italic">
-                    {lang === 'ru' ? 'Нажмите «Шаг +1», чтобы увидеть сигнал на датчике.' : 'Click "Step +1" to observe sensor signal.'}
+                    {lang === 'ru' ? 'Нажмите «Шаг», чтобы увидеть сигнал на датчике.' : 'Click "Step" to observe sensor signal.'}
                   </div>
                 ) : (
                   snap.sensorLog.map((s) => (
@@ -1223,21 +1211,27 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                       width={360}
                       title={
                         lang === 'ru'
-                          ? `Такт #${s.tick}: прохождение сигнала u_t → w_t → z_t`
-                          : `Tick #${s.tick}: signal flow u_t → w_t → z_t`
+                          ? `Такт #${s.tick}: ${s.actionLabelRu ?? 'отклик датчика'}`
+                          : `Tick #${s.tick}: ${s.actionLabelEn ?? 'sensor readout'}`
                       }
-                      formula={`u_t = ${s.motorBits}  →  z_t = ${s.pcaBits} (#${s.codeInt})`}
+                      formula={`u_t = ${s.motorBits}  →  w_t (${s.rawDim} бит)`}
                       body={
                         lang === 'ru'
-                          ? `• #${s.tick} — номер шага опыта.\n• u_t = ${s.motorBits} — битовая команда, отправленная на моторику.\n• w_t ∈ {0,1}^${s.rawDim} — полный бинарный кадр датчика (ПЗС/окно):\n  ${s.rawFull}\n• z_t = ${s.pcaBits} — 10-битный код после сжатия PCA (${s.explainedPct}% дисперсии, MSE ${s.mse.toFixed(3)}).`
-                          : `• #${s.tick} — experiment step index.\n• u_t = ${s.motorBits} — binary motor command sent to the world.\n• w_t ∈ {0,1}^${s.rawDim} — full binary detector frame (CCD/window):\n  ${s.rawFull}\n• z_t = ${s.pcaBits} — 10-bit code after PCA compression (${s.explainedPct}% var, MSE ${s.mse.toFixed(3)}).`
+                          ? `• Действие в мире: ${s.actionLabelRu ?? '—'}\n• Полный кадр w_t ∈ {0,1}^${s.rawDim}:\n  ${s.rawFull}${
+                              godsEye && s.godsEyeLabel ? `\n• Глаз Бога: ${s.godsEyeLabel}` : ''
+                            }`
+                          : `• Physical action: ${s.actionLabelEn ?? '—'}\n• Full frame w_t ∈ {0,1}^${s.rawDim}:\n  ${s.rawFull}${
+                              godsEye && s.godsEyeLabel ? `\n• God's Eye: ${s.godsEyeLabel}` : ''
+                            }`
                       }
                     >
                       <div className="w-full rounded border border-slate-800/80 hover:border-cyan-500/40 transition-colors bg-slate-950/60 px-2 py-1 flex items-center justify-between gap-2 cursor-help">
-                        <span className="text-slate-500">#{s.tick}</span>
-                        <span className="text-blue-300">u={s.motorBits}</span>
-                        <span className="text-slate-400 truncate max-w-[100px]">{s.rawSummary}</span>
-                        <span className="text-cyan-300">→ {s.pcaBits}</span>
+                        <span className="text-slate-500 shrink-0">#{s.tick}</span>
+                        <span className="text-blue-300 shrink-0">u={s.motorBits}</span>
+                        <span className="text-emerald-300/90 truncate max-w-[100px]">
+                          {lang === 'ru' ? s.actionLabelRu : s.actionLabelEn}
+                        </span>
+                        <span className="text-cyan-300 truncate max-w-[110px]">{s.rawSummary}</span>
                       </div>
                     </RichTooltip>
                   ))
@@ -1263,11 +1257,11 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 </span>
               </RichTooltip>
               <RichTooltip
-                title={lang === 'ru' ? 'Прямой поток: 10 бит z_t (Физика → Математика)' : 'Forward: 10-bit z_t (Physics → Math)'}
-                body={lang === 'ru' ? 'Сжатый 10-битный сигнал датчика z_t поступает в память и обновляет диаграмму.' : 'Compressed 10-bit code z_t enters memory and updates the diagram.'}
+                title={lang === 'ru' ? 'Прямой поток: кадр датчика w_t (Физика → Математика)' : 'Forward: detector frame w_t (Physics → Math)'}
+                body={lang === 'ru' ? 'Кадр единственного датчика w_t поступает в память и обновляет диаграмму.' : 'The single detector frame w_t enters memory and updates the diagram.'}
               >
                 <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 cursor-help">
-                  z_t <ArrowRight className="w-3 h-3" />
+                  w_t <ArrowRight className="w-3 h-3" />
                 </span>
               </RichTooltip>
             </div>
@@ -1569,6 +1563,16 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                     <div className="text-blue-200">
                       <span className="text-blue-400 font-semibold">1. </span>
                       {lang === 'ru' ? entry.motorTextRu : entry.motorTextEn}
+                      {(entry.actionLabelRu || entry.actionLabelEn) && (
+                        <span className="ml-1.5 inline-block text-[9px] font-mono px-1.5 py-0 rounded bg-blue-950/70 border border-blue-500/35 text-cyan-200">
+                          {lang === 'ru' ? entry.actionLabelRu : entry.actionLabelEn}
+                        </span>
+                      )}
+                      {godsEye && entry.godsEyeLabel && (
+                        <span className="ml-1 inline-block text-[9px] font-mono text-violet-300">
+                          [{entry.godsEyeLabel}]
+                        </span>
+                      )}
                     </div>
                     <div className="text-indigo-200">
                       <span className="text-indigo-400 font-semibold">2. </span>
@@ -1588,7 +1592,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             )}
           </div>
 
-          {/* Footer with mathem.at copyright & quick Lean 4 export */}
+          {/* Footer with mathem.at copyright */}
           <div className="shrink-0 pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[10px] font-mono text-slate-400">
             <a
               href="https://mathem.at"
@@ -1598,13 +1602,9 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             >
               © mathem.at
             </a>
-            <button
-              onClick={() => setShowLean(true)}
-              className="flex items-center gap-1 text-cyan-300 hover:text-cyan-200 transition"
-            >
-              <FileCode2 className="w-3 h-3" />
-              Lean 4
-            </button>
+            <span className="text-slate-600">
+              {lang === 'ru' ? 'теоретико-модельный агент' : 'model-theoretic agent'}
+            </span>
           </div>
         </aside>
       </main>

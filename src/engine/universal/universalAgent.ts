@@ -777,6 +777,8 @@ export class UniversalAgent {
       ? `ПЗС ${Math.round(Math.sqrt(res.rawField.length))}×${Math.round(Math.sqrt(res.rawField.length))} → (${this.passiveLastCentroid[0].toFixed(3)}, ${this.passiveLastCentroid[1].toFixed(3)})`
       : bits.join('');
     const rawPreview = bits.slice(0, 8);
+    const actionLabelRu = this.cartridge.getActionLabel(res.actionId, 'ru');
+    const actionLabelEn = this.cartridge.getActionLabel(res.actionId, 'en');
     this.sensorLog.unshift({
       tick: this.tick,
       motorBits: res.motorBits,
@@ -787,6 +789,9 @@ export class UniversalAgent {
       codeInt: pcaCodeInt,
       explainedPct: Math.round(explainedVar10 * 100),
       mse: reconMse,
+      actionLabelRu,
+      actionLabelEn,
+      godsEyeLabel: res.godsEyeLabel,
     });
     if (this.sensorLog.length > 25) this.sensorLog.pop();
 
@@ -920,6 +925,7 @@ export class UniversalAgent {
     };
 
     const gSide = Math.max(1, Math.round(Math.sqrt(res.rawField.length)));
+    const rawPreviewStr = rawBitsStr.length > 24 ? `${rawBitsStr.slice(0, 24)}…` : rawBitsStr;
     this.narrative.unshift({
       tick: this.tick,
       phase,
@@ -931,14 +937,17 @@ export class UniversalAgent {
         : `Sent u_t = ${res.motorBits} (${motorReason.en})`,
       sensorTextRu: this.cartridge.isPassive
         ? `ПЗС ${gSide}×${gSide} (${res.rawField.length} пикс.) → центроид ${pcaBitsStr}`
-        : `Датчик w_t (${res.rawField.length}b) → PCA 10 бит [${pcaBitsStr}] (${Math.round(explainedVar10 * 100)}% дисперсии)`,
+        : `Датчик: битовый кадр w_t (${res.rawField.length} бит) [${rawPreviewStr}]`,
       sensorTextEn: this.cartridge.isPassive
         ? `CCD ${gSide}×${gSide} (${res.rawField.length} px) → centroid ${pcaBitsStr}`
-        : `Sensor w_t (${res.rawField.length}b) → PCA 10b [${pcaBitsStr}] (${Math.round(explainedVar10 * 100)}% var)`,
+        : `Detector: ${res.rawField.length}-bit frame w_t [${rawPreviewStr}]`,
       memoryTextRu: `Записано ${rebuilt.lastPrimaryAtom} ⇒ ${rebuilt.lastFact}`,
       memoryTextEn: `Stored ${rebuilt.lastPrimaryAtom} ⇒ ${rebuilt.lastFact}`,
       theoryTextRu,
       theoryTextEn,
+      actionLabelRu,
+      actionLabelEn,
+      godsEyeLabel: res.godsEyeLabel,
       highlight,
     });
     if (this.narrative.length > 50) this.narrative.pop();
@@ -2182,6 +2191,7 @@ export class UniversalAgent {
       tick: this.tick,
       cartridgeId: this.cartridge.id,
       pca,
+      lastRawBits: this.rawFrames.length > 0 ? [...this.rawFrames[this.rawFrames.length - 1].bits] : [],
       lastPacket: this.lastPacket,
       sensorLog: this.sensorLog,
       primaryPairs: this.primaryPairs,
