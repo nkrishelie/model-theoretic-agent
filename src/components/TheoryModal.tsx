@@ -249,6 +249,23 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
             <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${phaseColor}`}>
               {phaseText}
             </span>
+            {snap.discoveryMode && (
+              <span
+                className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${
+                  snap.discoveryMode === 'mode2_invention'
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                }`}
+              >
+                {snap.discoveryMode === 'mode2_invention'
+                  ? lang === 'ru'
+                    ? 'Режим II: синтез вне банка'
+                    : 'Mode II: synthesis outside bank'
+                  : lang === 'ru'
+                  ? 'Режим I: упаковка банком теорий'
+                  : 'Mode I: theory-bank packing'}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {leanPrunedAxioms.length > 0 && (

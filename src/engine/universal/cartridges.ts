@@ -8,7 +8,8 @@ import {
   KeplerPresetOption,
   PlaneLawOption,
   PlaneVisualState,
-  RoomVisualState,
+  ProjectivePointNode,
+  ProjectiveVisualState,
   TetrahedronVisualState,
   WorldCartridge,
   ZQWorldOption,
@@ -16,10 +17,6 @@ import {
 import { SeededRNG } from '../world';
 
 export type UniversalCartridge = WorldCartridge;
-
-function writeOneHot(target: Float32Array, start: number, width: number, idx: number): void {
-  if (idx >= 0 && idx < width) target[start + idx] = 1;
-}
 
 function writeBinary(target: Float32Array, start: number, width: number, val: number): void {
   for (let b = 0; b < width; b++) {
@@ -35,145 +32,306 @@ function toBits(val: number, width: number): string {
   return s;
 }
 
-// ---------- Cartridge 1: Room on continuous [0, 1]^2 (4x4 binary CCD + door + cup + noise lamp) ----------
-function toCell4(v: number): number {
-  return Math.max(0, Math.min(3, Math.floor(v * 4)));
+// ---------- Cartridge 1: Complex Projective Line CP^1 (Harmonic Cross-Ratio & Klein V_4) ----------
+interface GaussRat {
+  inf: boolean;
+  reNum: number;
+  reDen: number;
+  imNum: number;
+  imDen: number;
+  label: string;
+  reFloat: number;
+  imFloat: number;
 }
 
-class MiniRoomCartridge implements UniversalCartridge {
-  readonly id: CartridgeId = 'mini_room';
-  readonly rawDim = 40;
-  readonly actionCount = 6;
-  readonly titleRu = 'Комната [0,1]²';
-  readonly titleEn = 'Room [0,1]²';
-  readonly subtitleRu = 'Робот в [0,1]²: ПЗС 4×4 (40 бит) → PCA 10 бит, шумовая лампа (редукт).';
-  readonly subtitleEn = 'Robot in [0,1]²: 4×4 CCD (40 bits) → PCA 10 bits, noise lamp (reduct).';
+function gcdInt(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x === 0 ? 1 : x;
+}
 
-  private rx = 0.125;
-  private ry = 0.375;
-  private cx = 0.125;
-  private cy = 0.125;
-  private doorOpen = false;
-  private cupHeld = false;
-  private lampOn = false;
-  private rng = new SeededRNG(777);
+function normFrac(n: number, d: number): [number, number] {
+  if (n === 0) return [0, 1];
+  const sign = d < 0 ? -1 : 1;
+  const g = gcdInt(n, d);
+  return [(sign * n) / g, (sign * d) / g];
+}
+
+function addFrac(n1: number, d1: number, n2: number, d2: number): [number, number] {
+  return normFrac(n1 * d2 + n2 * d1, d1 * d2);
+}
+
+function subFrac(n1: number, d1: number, n2: number, d2: number): [number, number] {
+  return normFrac(n1 * d2 - n2 * d1, d1 * d2);
+}
+
+function mulFrac(n1: number, d1: number, n2: number, d2: number): [number, number] {
+  return normFrac(n1 * n2, d1 * d2);
+}
+
+function divFrac(n1: number, d1: number, n2: number, d2: number): [number, number] {
+  return normFrac(n1 * d2, d1 * n2);
+}
+
+function makeCP1Point(reN: number, reD: number, imN: number, imD: number, label: string, inf = false): GaussRat {
+  if (inf) {
+    return { inf: true, reNum: 0, reDen: 1, imNum: 0, imDen: 1, label, reFloat: 0, imFloat: 0 };
+  }
+  const [rn, rd] = normFrac(reN, reD);
+  const [in_, id_] = normFrac(imN, imD);
+  return {
+    inf: false,
+    reNum: rn,
+    reDen: rd,
+    imNum: in_,
+    imDen: id_,
+    label,
+    reFloat: rn / rd,
+    imFloat: in_ / id_,
+  };
+}
+
+function eqCP1(a: GaussRat, b: GaussRat): boolean {
+  if (a.inf || b.inf) return a.inf && b.inf;
+  return a.reNum === b.reNum && a.reDen === b.reDen && a.imNum === b.imNum && a.imDen === b.imDen;
+}
+
+function addCP1(a: GaussRat, b: GaussRat): GaussRat {
+  const [rn, rd] = addFrac(a.reNum, a.reDen, b.reNum, b.reDen);
+  const [in_, id_] = addFrac(a.imNum, a.imDen, b.imNum, b.imDen);
+  return makeCP1Point(rn, rd, in_, id_, '');
+}
+
+function subCP1(a: GaussRat, b: GaussRat): GaussRat {
+  const [rn, rd] = subFrac(a.reNum, a.reDen, b.reNum, b.reDen);
+  const [in_, id_] = subFrac(a.imNum, a.imDen, b.imNum, b.imDen);
+  return makeCP1Point(rn, rd, in_, id_, '');
+}
+
+function mulCP1(a: GaussRat, b: GaussRat): GaussRat {
+  const [p1n, p1d] = mulFrac(a.reNum, a.reDen, b.reNum, b.reDen);
+  const [p2n, p2d] = mulFrac(a.imNum, a.imDen, b.imNum, b.imDen);
+  const [rn, rd] = subFrac(p1n, p1d, p2n, p2d);
+  const [q1n, q1d] = mulFrac(a.reNum, a.reDen, b.imNum, b.imDen);
+  const [q2n, q2d] = mulFrac(a.imNum, a.imDen, b.reNum, b.reDen);
+  const [in_, id_] = addFrac(q1n, q1d, q2n, q2d);
+  return makeCP1Point(rn, rd, in_, id_, '');
+}
+
+function divCP1(a: GaussRat, b: GaussRat): GaussRat {
+  const [r2n, r2d] = mulFrac(b.reNum, b.reDen, b.reNum, b.reDen);
+  const [i2n, i2d] = mulFrac(b.imNum, b.imDen, b.imNum, b.imDen);
+  const [dn, dd] = addFrac(r2n, r2d, i2n, i2d);
+  if (dn === 0) return makeCP1Point(0, 1, 0, 1, '∞', true);
+  const conjB = makeCP1Point(b.reNum, b.reDen, -b.imNum, b.imDen, '');
+  const num = mulCP1(a, conjB);
+  const [rn, rd] = divFrac(num.reNum, num.reDen, dn, dd);
+  const [in_, id_] = divFrac(num.imNum, num.imDen, dn, dd);
+  return makeCP1Point(rn, rd, in_, id_, '');
+}
+
+/**
+ * Exact harmonic fourth point d = H(a, b, c) on CP^1 defined by cross-ratio (a, b; c, d) = -1.
+ */
+function harmonicFourthCP1(a: GaussRat, b: GaussRat, c: GaussRat): GaussRat {
+  const two = makeCP1Point(2, 1, 0, 1, '2');
+  if (a.inf) return subCP1(mulCP1(two, b), c);
+  if (b.inf) return subCP1(mulCP1(two, a), c);
+  if (c.inf) return divCP1(addCP1(a, b), two);
+  const num = subCP1(mulCP1(two, mulCP1(a, b)), mulCP1(c, addCP1(a, b)));
+  const den = subCP1(addCP1(a, b), mulCP1(two, c));
+  if (!den.inf && den.reNum === 0 && den.imNum === 0) {
+    return makeCP1Point(0, 1, 0, 1, '∞', true);
+  }
+  return divCP1(num, den);
+}
+
+export class ProjectiveCP1Cartridge implements UniversalCartridge {
+  readonly id: CartridgeId = 'projective_cp1';
+  readonly rawDim = 17; // 4 equal 4-bit point slots (a, b, c, d=H(a,b,c)) + 1 trailing noise bit
+  readonly actionCount = 1;
+  readonly titleRu = 'Проективная ℂℙ¹';
+  readonly titleEn = 'Projective ℂℙ¹';
+  readonly subtitleRu = 'Гармоническая четверка точек (a,b;c,d) = −1 на ℂℙ¹ и четверная группа Клейна V₄ (17 бит).';
+  readonly subtitleEn = 'Harmonic quadruple (a,b;c,d) = −1 on ℂℙ¹ and Klein four-group V₄ (17 bits).';
+
+  private readonly pts: GaussRat[];
+  private readonly perm: number[] = [11, 3, 14, 6, 1, 9, 15, 4, 12, 0, 7, 13, 2, 10, 5, 8];
+  private readonly schedule: { quad: [number, number, number, number]; noise: number }[];
   private tick = 0;
-  private trail: { x: number; y: number }[] = [{ x: 0.125, y: 0.375 }];
-  private lastAction = 'start';
+  private lastQuad: [number, number, number, number] = [0, 1, 2, 3];
+  private lastNoise = 0;
 
-  private readonly table = { x: 0.04, y: 0.04, w: 0.18, h: 0.16 };
-  private readonly door = { x: 0.5, y0: 0.25, y1: 0.75 };
+  constructor() {
+    this.pts = [
+      makeCP1Point(0, 1, 0, 1, '∞', true),
+      makeCP1Point(0, 1, 0, 1, '0'),
+      makeCP1Point(1, 1, 0, 1, '1'),
+      makeCP1Point(-1, 1, 0, 1, '-1'),
+      makeCP1Point(0, 1, 1, 1, 'i'),
+      makeCP1Point(0, 1, -1, 1, '-i'),
+      makeCP1Point(1, 1, 1, 1, '1+i'),
+      makeCP1Point(-1, 1, -1, 1, '-1-i'),
+      makeCP1Point(1, 1, -1, 1, '1-i'),
+      makeCP1Point(-1, 1, 1, 1, '-1+i'),
+      makeCP1Point(2, 1, 0, 1, '2'),
+      makeCP1Point(-2, 1, 0, 1, '-2'),
+      makeCP1Point(1, 2, 0, 1, '1/2'),
+      makeCP1Point(-1, 2, 0, 1, '-1/2'),
+      makeCP1Point(0, 1, 2, 1, '2i'),
+      makeCP1Point(0, 1, -2, 1, '-2i'),
+    ];
+
+    const allQuads: [number, number, number, number][] = [];
+    const orbitSeen = new Set<string>();
+    const orbitQuadList: [number, number, number, number][] = [];
+
+    for (let i = 0; i < 16; i++) {
+      for (let j = 0; j < 16; j++) {
+        if (j === i) continue;
+        for (let m = 0; m < 16; m++) {
+          if (m === i || m === j) continue;
+          const dPt = harmonicFourthCP1(this.pts[i], this.pts[j], this.pts[m]);
+          const n = this.pts.findIndex((p) => eqCP1(p, dPt));
+          if (n >= 0 && n !== i && n !== j && n !== m) {
+            allQuads.push([i, j, m, n]);
+            const p1 = i < j ? `${i}-${j}` : `${j}-${i}`;
+            const p2 = m < n ? `${m}-${n}` : `${n}-${m}`;
+            const orbKey = p1 < p2 ? `${p1}|${p2}` : `${p2}|${p1}`;
+            if (!orbitSeen.has(orbKey)) {
+              orbitSeen.add(orbKey);
+              orbitQuadList.push([i, j, m, n]);
+            }
+          }
+        }
+      }
+    }
+
+    const sched: { quad: [number, number, number, number]; noise: number }[] = [];
+    // 1. Warmup repeats with opposite polarization noise bit (0 vs 1) so blind Reduct drops bit#16
+    for (let r = 0; r < 3 && r < orbitQuadList.length; r++) {
+      sched.push({ quad: orbitQuadList[r], noise: 0 });
+      sched.push({ quad: orbitQuadList[r], noise: 1 });
+    }
+    // 2. Full D_4 / Klein V_4 harmonic symmetry orbits + non-symmetric triples (a, c, b, d')
+    const added = new Set<string>();
+    const pushQ = (q: [number, number, number, number], idxSeed: number) => {
+      const key = q.join(',');
+      if (!added.has(key)) {
+        added.add(key);
+        sched.push({ quad: q, noise: idxSeed % 2 });
+      }
+    };
+    let sIdx = 0;
+    for (const [a, b, c, d] of orbitQuadList) {
+      pushQ([a, b, c, d], sIdx++);
+      pushQ([b, a, c, d], sIdx++);
+      pushQ([a, b, d, c], sIdx++);
+      pushQ([b, a, d, c], sIdx++);
+      pushQ([c, d, a, b], sIdx++);
+      pushQ([d, c, a, b], sIdx++);
+      pushQ([c, d, b, a], sIdx++);
+      pushQ([d, c, b, a], sIdx++);
+    }
+    for (const q of allQuads) pushQ(q, sIdx++);
+    this.schedule = sched;
+  }
 
   reset(): void {
-    this.rx = 0.125;
-    this.ry = 0.375;
-    this.cx = 0.125;
-    this.cy = 0.125;
-    this.doorOpen = false;
-    this.cupHeld = false;
-    this.lampOn = false;
-    this.rng = new SeededRNG(777);
     this.tick = 0;
-    this.trail = [{ x: 0.125, y: 0.375 }];
-    this.lastAction = 'start';
+    this.lastQuad = this.schedule[0]?.quad ?? [0, 1, 2, 3];
+    this.lastNoise = 0;
   }
 
-  private writeState(target: Float32Array, offset: number): void {
-    const col = toCell4(this.rx);
-    const row = toCell4(this.ry);
-    target[offset + row * 4 + col] = 1;
-    target[offset + 16] = this.doorOpen ? 1 : 0;
-    target[offset + 17] = this.cupHeld ? 1 : 0;
-  }
-
-  step(actionId: number): CartridgeStepResult {
+  step(_actionId: number): CartridgeStepResult {
+    const item = this.schedule[this.tick % this.schedule.length];
     this.tick++;
-    const act = actionId >= 0 ? actionId % 6 : this.rng.nextInt(0, 5);
+    this.lastQuad = item.quad;
+    this.lastNoise = item.noise;
+
+    const [a, b, c, d] = item.quad;
+    const ca = this.perm[a];
+    const cb = this.perm[b];
+    const cc = this.perm[c];
+    const cd = this.perm[d];
+
     const raw = new Float32Array(this.rawDim);
-    writeBinary(raw, 0, 3, act);
-    this.writeState(raw, 3);
-
-    const stepSize = 0.25;
-    let nx = this.rx;
-    let ny = this.ry;
-    if (act === 0) nx -= stepSize;
-    else if (act === 1) nx += stepSize;
-    else if (act === 2) ny += stepSize;
-    else if (act === 3) ny -= stepSize;
-    else if (act === 4) {
-      if (Math.hypot(this.rx - this.door.x, this.ry - 0.5) < 0.3) {
-        this.doorOpen = !this.doorOpen;
-      }
-    } else if (act === 5) {
-      if (this.cupHeld) {
-        this.cupHeld = false;
-        this.cx = this.rx;
-        this.cy = this.ry;
-      } else if (Math.hypot(this.rx - this.cx, this.ry - this.cy) < 0.3) {
-        this.cupHeld = true;
-      }
-    }
-
-    nx = Math.max(0.125, Math.min(0.875, nx));
-    ny = Math.max(0.125, Math.min(0.875, ny));
-
-    const crossesWall = (this.rx < 0.5 && nx >= 0.5) || (this.rx > 0.5 && nx <= 0.5);
-    const inDoorway = ny >= this.door.y0 && ny <= this.door.y1;
-    if (!crossesWall || (inDoorway && this.doorOpen)) {
-      this.rx = nx;
-      this.ry = ny;
-    }
-    if (this.cupHeld) {
-      this.cx = this.rx;
-      this.cy = this.ry;
-    }
-
-    this.lampOn = this.rng.next() < 0.5;
-    this.writeState(raw, 21);
-    raw[39] = this.lampOn ? 1 : 0;
-
-    this.trail = [...this.trail.slice(-24), { x: this.rx, y: this.ry }];
-    const actNames = ['←', '→', '↑', '↓', 'door', 'cup'];
-    this.lastAction = actNames[act];
+    writeBinary(raw, 0, 4, ca);
+    writeBinary(raw, 4, 4, cb);
+    writeBinary(raw, 8, 4, cc);
+    writeBinary(raw, 12, 4, cd);
+    raw[16] = item.noise;
 
     return {
       tick: this.tick,
       rawField: raw,
-      actionId: act,
-      motorBits: toBits(act, 3),
-      godsEyeLabel: `r=(${this.rx.toFixed(2)},${this.ry.toFixed(2)}), door=${this.doorOpen ? 'open' : 'closed'}, cup=${this.cupHeld ? 'held' : 'table'} [${actNames[act]}]`,
+      actionId: 0,
+      motorBits: `${toBits(ca, 4)}${toBits(cb, 4)}${toBits(cc, 4)}`,
+      godsEyeLabel: `(${this.pts[a].label}, ${this.pts[b].label}; ${this.pts[c].label}, ${this.pts[d].label}) = −1 [ℂℙ¹]`,
     };
   }
 
-  getActionLabel(actionId: number, lang: 'ru' | 'en'): string {
-    const ru = ['←', '→', '↑', '↓', 'Дверь', 'Чашка'];
-    const en = ['←', '→', '↑', '↓', 'Door', 'Cup'];
-    return (lang === 'ru' ? ru : en)[actionId % 6];
+  getActionLabel(_actionId: number, lang: 'ru' | 'en'): string {
+    return lang === 'ru' ? 'Гармонический запрос H(a,b,c)' : 'Harmonic query H(a,b,c)';
   }
 
   getTrueSummary(lang: 'ru' | 'en'): string {
     return lang === 'ru'
-      ? 'Комната [0,1]²: ПЗС 4×4 (40 бит), стена x=0.5, дверь [0.25,0.75], чашка, лампа — шум.'
-      : 'Room [0,1]²: 4×4 CCD (40 bits), wall x=0.5, door [0.25,0.75], cup, blinking lamp is noise.';
+      ? 'Проективная прямая ℂℙ¹: гармоническое четверное отношение (a,b;c,d) = −1 (d = H(a,b,c)), инвариантное относительно группы Клейна V₄.'
+      : 'Complex projective line ℂℙ¹: harmonic cross-ratio (a,b;c,d) = −1 (d = H(a,b,c)), invariant under Klein four-group V₄.';
   }
 
   getTrueDomainHint(): string {
-    return '[0,1]² × {0,1}²';
+    return 'ℂℙ¹ (16 точек)';
   }
 
-  getVisualState(): CartridgeVisualState {
-    const vs: RoomVisualState = {
-      kind: 'room',
-      robot: { x: this.rx, y: this.ry },
-      cup: { x: this.cx, y: this.cy, held: this.cupHeld },
-      table: this.table,
-      door: { ...this.door, open: this.doorOpen },
-      lampOn: this.lampOn,
-      lastAction: this.lastAction,
-      trail: this.trail,
-      ccdGrid: { size: 4, robotCell: [toCell4(this.rx), toCell4(this.ry)] },
+  getVisualState(): ProjectiveVisualState {
+    const cx = 172;
+    const cy = 114;
+    const scale = 38;
+    const points: ProjectivePointNode[] = this.pts.map((p, idx) => {
+      if (p.inf) {
+        return {
+          idx,
+          label: '∞',
+          re: 0,
+          im: 0,
+          isInf: true,
+          sx: 320,
+          sy: 32,
+        };
+      }
+      return {
+        idx,
+        label: p.label,
+        re: p.reFloat,
+        im: p.imFloat,
+        sx: cx + p.reFloat * scale,
+        sy: cy - p.imFloat * scale,
+      };
+    });
+    const [a, b, c, d] = this.lastQuad;
+    const la = this.pts[a].label;
+    const lb = this.pts[b].label;
+    const lc = this.pts[c].label;
+    const ld = this.pts[d].label;
+    return {
+      kind: 'projective',
+      points,
+      quad: this.lastQuad,
+      noiseBit: this.lastNoise,
+      v4OrbitLabels: [
+        `(${la},${lb};${lc},${ld})`,
+        `(${lb},${la};${ld},${lc})`,
+        `(${lc},${ld};${la},${lb})`,
+        `(${ld},${lc};${lb},${la})`,
+      ],
     };
-    return vs;
   }
 }
 
@@ -728,12 +886,6 @@ class KeplerCustomCartridge implements UniversalCartridge {
         const y = 0.65 - 1.4 * (x - 0.05) ** 2;
         this.points.push([x, y]);
       }
-    } else if (this.preset === 'random_noise') {
-      const rng = new SeededRNG(999);
-      this.points = [];
-      for (let t = 0; t < 60; t++) {
-        this.points.push([rng.next() * 1.7 - 0.85, rng.next() * 1.7 - 0.85]);
-      }
     } else {
       this.points = this.customPoints.length >= 2 ? [...this.customPoints] : [[0, 0], [0.3, 0.2]];
     }
@@ -789,7 +941,6 @@ class KeplerCustomCartridge implements UniversalCartridge {
       opt === 'icarus_jpl' ||
       opt === 'kepler_ellipse' ||
       opt === 'ballistic_parabola' ||
-      opt === 'random_noise' ||
       opt === 'custom'
     ) {
       this.preset = opt;
@@ -928,11 +1079,6 @@ class KeplerCustomCartridge implements UniversalCartridge {
         ? 'Баллистическая парабола y = 0.65 − 1.4(x − 0.05)².'
         : 'Ballistic parabola y = 0.65 − 1.4(x − 0.05)².';
     }
-    if (this.preset === 'random_noise') {
-      return lang === 'ru'
-        ? 'Случайные точки «от балды» — инварианта не существует.'
-        : 'Random noise points — no tame invariant exists.';
-    }
     return lang === 'ru'
       ? `Пользовательские точки (${this.points.length} шт.).`
       : `Custom user points (${this.points.length} pts).`;
@@ -1070,138 +1216,7 @@ class FiniteZ8Cartridge implements UniversalCartridge {
   }
 }
 
-// ---------- Cartridge 5: Galois Field F_4 ----------
-class Finite4Cartridge implements UniversalCartridge {
-  readonly id: CartridgeId = 'finite_f4';
-  readonly rawDim = 13;
-  readonly actionCount = 2;
-  readonly titleRu = 'Поле F₄';
-  readonly titleEn = 'Field F₄';
-  readonly subtitleRu = 'Поле Галуа из 4 элементов: char=2, обратимость, автоморфизм Фробениуса.';
-  readonly subtitleEn = '4-element Galois field: char=2, inverses, Frobenius automorphism.';
-
-  private rng = new SeededRNG(43);
-  private symToTrue: number[] = [0, 1, 2, 3];
-  private trueToSym: number[] = [0, 1, 2, 3];
-  private tick = 0;
-  private cursor0 = 0;
-  private cursor1 = 0;
-  private lastOp = '+';
-  private lastA = 0;
-  private lastB = 0;
-  private lastOut = 0;
-
-  constructor() {
-    this.reset();
-  }
-
-  reset(): void {
-    this.rng = new SeededRNG(43);
-    this.tick = 0;
-    this.cursor0 = 0;
-    this.cursor1 = 0;
-    const perm = [0, 1, 2, 3];
-    for (let i = 3; i > 0; i--) {
-      const j = this.rng.nextInt(0, i);
-      [perm[i], perm[j]] = [perm[j], perm[i]];
-    }
-    this.symToTrue = perm;
-    for (let i = 0; i < 4; i++) this.trueToSym[perm[i]] = i;
-  }
-
-  private evalOp(ch: number, a: number, b: number): number {
-    if (ch === 0) return a ^ b;
-    const mul = [
-      [0, 0, 0, 0],
-      [0, 1, 2, 3],
-      [0, 2, 3, 1],
-      [0, 3, 1, 2],
-    ];
-    return mul[a][b];
-  }
-
-  step(actionId: number): CartridgeStepResult {
-    this.tick++;
-    const ch = actionId >= 0 ? actionId % 2 : this.cursor0 <= this.cursor1 ? 0 : 1;
-    const pair = (ch === 0 ? this.cursor0++ : this.cursor1++) % 16;
-    const aSym = Math.floor(pair / 4);
-    const bSym = pair % 4;
-    const aTrue = this.symToTrue[aSym];
-    const bTrue = this.symToTrue[bSym];
-    const outTrue = this.evalOp(ch, aTrue, bTrue);
-    const outSym = this.trueToSym[outTrue];
-
-    this.lastOp = ch === 0 ? '+' : '·';
-    this.lastA = aTrue;
-    this.lastB = bTrue;
-    this.lastOut = outTrue;
-
-    const raw = new Float32Array(this.rawDim);
-    raw[0] = ch;
-    writeOneHot(raw, 1, 4, aSym);
-    writeOneHot(raw, 5, 4, bSym);
-    writeOneHot(raw, 9, 4, outSym);
-
-    const lbl = ['0', '1', 'α', 'α+1'];
-    return {
-      tick: this.tick,
-      rawField: raw,
-      actionId: ch,
-      motorBits: `${ch}${toBits(aSym, 2)}${toBits(bSym, 2)}`,
-      godsEyeLabel: `${lbl[aTrue]} ${this.lastOp} ${lbl[bTrue]} = ${lbl[outTrue]}`,
-    };
-  }
-
-  getActionLabel(actionId: number, lang: 'ru' | 'en'): string {
-    return actionId % 2 === 0
-      ? lang === 'ru'
-        ? 'Канал F₁ (+)'
-        : 'Channel F₁ (+)'
-      : lang === 'ru'
-      ? 'Канал F₂ (·)'
-      : 'Channel F₂ (·)';
-  }
-
-  getTrueSummary(lang: 'ru' | 'en'): string {
-    return lang === 'ru'
-      ? 'Поле F₄: нет делителей нуля, char=2, все x≠0 обратимы, |Aut|=2.'
-      : 'Field F₄: no zero divisors, char=2, all x≠0 invertible, |Aut|=2.';
-  }
-
-  getTrueDomainHint(): string {
-    return '4 (F₄)';
-  }
-
-  getVisualState(): CartridgeVisualState {
-    const lbl = ['0', '1', 'α', 'α+1'];
-    const coords = [
-      [115, 65],
-      [245, 65],
-      [245, 155],
-      [115, 155],
-    ];
-    const nodes: AlgebraVisualNode[] = lbl.map((l, i) => ({
-      idx: i,
-      trueLabel: l,
-      x: coords[i][0],
-      y: coords[i][1],
-      isActiveIn: i === this.lastA || i === this.lastB,
-      isActiveOut: i === this.lastOut,
-    }));
-    return {
-      kind: 'algebra',
-      title: 'F₄ = {0, 1, α, α+1}',
-      nodes,
-      lastOp: this.lastOp,
-      lastA: this.lastA,
-      lastB: this.lastB,
-      lastOut: this.lastOut,
-      lastFormulaTrue: `${lbl[this.lastA]} ${this.lastOp} ${lbl[this.lastB]} = ${lbl[this.lastOut]}`,
-    };
-  }
-}
-
-// ---------- Cartridge 6: Galois Field F_125 = F_5[t]/(t^3 + t + 1) ----------
+// ---------- Cartridge 5: Galois Field F_125 = F_5[t]/(t^3 + t + 1) ----------
 class GaloisF125Cartridge implements UniversalCartridge {
   readonly id: CartridgeId = 'galois_f125';
   readonly rawDim = 22;
@@ -1375,7 +1390,11 @@ class InfiniteZQCartridge implements UniversalCartridge {
   private tick = 0;
   private cursor0 = 0;
   private cursor1 = 0;
+  private cursorMixed = 0;
   private readonly valsZ = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 9];
+  private readonly valsZMixed = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  private readonly permZMixed = [10, 4, 13, 1, 8, 15, 2, 11, 6, 0, 14, 5, 9, 3, 12, 7];
+  private readonly triplesZMixed: { a: number; b: number; out: number; op: string }[];
   private readonly pairsZ0: [number, number][] = [
     [0, 0], [0, 1], [1, 0], [1, 1], [-1, -1], [2, 2], [3, 3], [-1, 1],
     [1, -1], [2, -2], [-2, 2], [3, -3], [-3, 3],
@@ -1402,8 +1421,42 @@ class InfiniteZQCartridge implements UniversalCartridge {
   private lastB = 4;
   private lastOut = 4;
 
+  constructor() {
+    const valSet = new Set(this.valsZMixed);
+    const seen = new Set<string>();
+    const sched: { a: number; b: number; out: number; op: string }[] = [];
+    const addPair = (x: number, y: number) => {
+      if (valSet.has(x + y)) {
+        const k1 = `${x},${y},${x + y}`;
+        if (!seen.has(k1)) {
+          seen.add(k1);
+          sched.push({ a: x, b: y, out: x + y, op: '+' });
+        }
+      }
+      if (valSet.has(x * y)) {
+        const k2 = `${x},${y},${x * y}`;
+        if (!seen.has(k2)) {
+          seen.add(k2);
+          sched.push({ a: x, b: y, out: x * y, op: '·' });
+        }
+      }
+    };
+    for (const y of this.valsZMixed) {
+      addPair(0, y);
+      addPair(1, y);
+      addPair(y, 1);
+      addPair(y, 0);
+    }
+    for (const x of [-2, -1, 0, 1, 2, 3, 4]) {
+      for (const y of [-2, -1, 0, 1, 2, 3, 4]) {
+        addPair(x, y);
+      }
+    }
+    this.triplesZMixed = sched;
+  }
+
   setSubOption(opt: string): void {
-    this.mode = opt === 'Q' ? 'Q' : 'Z';
+    this.mode = opt === 'Q' ? 'Q' : opt === 'Z_mixed' ? 'Z_mixed' : 'Z';
   }
 
   getSubOption(): string {
@@ -1414,10 +1467,11 @@ class InfiniteZQCartridge implements UniversalCartridge {
     this.tick = 0;
     this.cursor0 = 0;
     this.cursor1 = 0;
+    this.cursorMixed = 0;
   }
 
   private getVals(): number[] {
-    return this.mode === 'Q' ? this.valsQ : this.valsZ;
+    return this.mode === 'Q' ? this.valsQ : this.mode === 'Z_mixed' ? this.valsZMixed : this.valsZ;
   }
 
   private valToIdx(v: number): number {
@@ -1428,6 +1482,35 @@ class InfiniteZQCartridge implements UniversalCartridge {
 
   step(actionId: number): CartridgeStepResult {
     this.tick++;
+    if (this.mode === 'Z_mixed') {
+      const item = this.triplesZMixed[this.cursorMixed++ % this.triplesZMixed.length];
+      const aIdx = this.valToIdx(item.a);
+      const bIdx = this.valToIdx(item.b);
+      const outIdx = this.valToIdx(item.out);
+      const ca = this.permZMixed[aIdx];
+      const cb = this.permZMixed[bIdx];
+      const co = this.permZMixed[outIdx];
+
+      this.lastOp = 'R';
+      this.lastA = aIdx;
+      this.lastB = bIdx;
+      this.lastOut = outIdx;
+
+      const raw = new Float32Array(this.rawDim);
+      raw[0] = 0;
+      writeBinary(raw, 1, 4, ca);
+      writeBinary(raw, 5, 4, cb);
+      writeBinary(raw, 9, 4, co);
+
+      return {
+        tick: this.tick,
+        rawField: raw,
+        actionId: 0,
+        motorBits: `0${toBits(ca, 4)}${toBits(cb, 4)}`,
+        godsEyeLabel: `R(${item.a}, ${item.b}, ${item.out}) [${item.a}${item.op}${item.b}=${item.out}, Z_mixed]`,
+      };
+    }
+
     const ch = actionId >= 0 ? actionId % 2 : this.cursor0 <= this.cursor1 ? 0 : 1;
     const pairs =
       this.mode === 'Q'
@@ -1465,6 +1548,9 @@ class InfiniteZQCartridge implements UniversalCartridge {
   }
 
   getActionLabel(actionId: number, lang: 'ru' | 'en'): string {
+    if (this.mode === 'Z_mixed') {
+      return lang === 'ru' ? 'Смешанный канал R(x,y,z)' : 'Mixed channel R(x,y,z)';
+    }
     return actionId % 2 === 0
       ? lang === 'ru'
         ? 'Канал F₁ (+)'
@@ -1475,6 +1561,11 @@ class InfiniteZQCartridge implements UniversalCartridge {
   }
 
   getTrueSummary(lang: 'ru' | 'en'): string {
+    if (this.mode === 'Z_mixed') {
+      return lang === 'ru'
+        ? 'Один смешанный предикат R(x,y,z) ⇔ (x+y=z ∨ x·y=z) на Z: изобретение +, · в Режиме II.'
+        : 'Single mixed predicate R(x,y,z) ⇔ (x+y=z ∨ x·y=z) on Z: Mode II predicate invention of +, ·.';
+    }
     return this.mode === 'Z'
       ? lang === 'ru'
         ? 'Кольцо целых Z: уравнение y + y = 1 неразрешимо (дискретность).'
@@ -1485,7 +1576,7 @@ class InfiniteZQCartridge implements UniversalCartridge {
   }
 
   getTrueDomainHint(): string {
-    return this.mode === 'Z' ? '∞ (Z)' : '∞ (Q)';
+    return this.mode === 'Q' ? '∞ (Q)' : this.mode === 'Z_mixed' ? '∞ (⟨Z; R⟩)' : '∞ (Z)';
   }
 
   getVisualState(): CartridgeVisualState {
@@ -1500,13 +1591,21 @@ class InfiniteZQCartridge implements UniversalCartridge {
     }));
     return {
       kind: 'algebra',
-      title: this.mode === 'Z' ? 'ℤ (числовая прямая)' : 'ℚ (плотная прямая с 1/2)',
+      title:
+        this.mode === 'Z_mixed'
+          ? '⟨ℤ; R(x,y,z)⟩ (смешанный канал +∨·)'
+          : this.mode === 'Z'
+          ? 'ℤ (числовая прямая)'
+          : 'ℚ (плотная прямая с 1/2)',
       nodes,
       lastOp: this.lastOp,
       lastA: this.lastA,
       lastB: this.lastB,
       lastOut: this.lastOut,
-      lastFormulaTrue: `${vals[this.lastA] ?? '?'} ${this.lastOp} ${vals[this.lastB] ?? '?'} = ${vals[this.lastOut] ?? '?'}`,
+      lastFormulaTrue:
+        this.mode === 'Z_mixed'
+          ? `R(${vals[this.lastA] ?? '?'}, ${vals[this.lastB] ?? '?'}, ${vals[this.lastOut] ?? '?'})`
+          : `${vals[this.lastA] ?? '?'} ${this.lastOp} ${vals[this.lastB] ?? '?'} = ${vals[this.lastOut] ?? '?'}`,
       extraMode: this.mode,
     };
   }
@@ -1872,8 +1971,8 @@ export class NonAssocLoop8Cartridge implements WorldCartridge {
 
 export function createCartridge(id: CartridgeId): UniversalCartridge {
   switch (id) {
-    case 'mini_room':
-      return new MiniRoomCartridge();
+    case 'projective_cp1':
+      return new ProjectiveCP1Cartridge();
     case 'plane_inv':
       return new PlaneCartridge();
     case 'kepler_custom':
@@ -1886,8 +1985,6 @@ export function createCartridge(id: CartridgeId): UniversalCartridge {
       return new CollatzCartridge();
     case 'finite_z8':
       return new FiniteZ8Cartridge();
-    case 'finite_f4':
-      return new Finite4Cartridge();
     case 'galois_f125':
       return new GaloisF125Cartridge();
     case 'infinite_zq':
@@ -1897,13 +1994,12 @@ export function createCartridge(id: CartridgeId): UniversalCartridge {
 
 export const ALL_CARTRIDGE_IDS: CartridgeId[] = [
   'infinite_zq',
-  'mini_room',
+  'projective_cp1',
   'plane_inv',
   'kepler_custom',
   'tetrahedron',
   'loop_8',
   'collatz',
   'finite_z8',
-  'finite_f4',
   'galois_f125',
 ];

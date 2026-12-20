@@ -19,6 +19,7 @@ declare module 'node:child_process' {
 declare module 'node:fs' {
   const fs: {
     existsSync(path: string): boolean;
+    readFileSync(path: string, encoding: string): string;
   };
   export default fs;
 }

@@ -37,20 +37,13 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     expect(inv.confidence).toBeGreaterThan(0.9);
   });
 
-  it('separates Z/8Z (10 bits exact, zero divisor) and F4 (no zero divisor, invertible) with a single unified theory', () => {
+  it('verifies Z/8Z (10 bits exact, zero divisor) with a single unified theory', () => {
     const agentZ8 = new UniversalAgent(createCartridge('finite_z8'));
     agentZ8.runSteps(64);
     const snapZ8 = agentZ8.getSnapshot();
     expect(snapZ8.pca.rawDim).toBe(10);
     expect(snapZ8.axioms.find((a) => a.schema.id === 't_zero_div')?.status).toBe('confirmed_practice');
     expect(agentZ8.exportLean4()).toContain('UnifiedModelTheoreticAgent');
-
-    const agentF4 = new UniversalAgent(createCartridge('finite_f4'));
-    agentF4.runSteps(32);
-    const snapF4 = agentF4.getSnapshot();
-    expect(snapF4.axioms.find((a) => a.schema.id === 't_zero_div')?.status).toBe('refuted');
-    expect(snapF4.axioms.find((a) => a.schema.id === 't_zero_div')?.confidence).toBe(0);
-    expect(snapF4.axioms.find((a) => a.schema.id === 't_unit_inv')?.status).toBe('confirmed_practice');
   });
 
   it('compresses F_125 (22-bit field -> 10-bit PCA), triggers optics, and confirms commutativity in single theory', () => {
@@ -64,16 +57,41 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     expect(snap.axioms.find((a) => a.schema.id === 'b_comm')?.status).toBe('confirmed_practice');
   });
 
-  it('models Room [0,1]^2 floor plan, drops blinking lamp via reduct, and confirms determinism', () => {
-    const cart = createCartridge('mini_room');
+  it('discovers Mode II harmonic laws and derives Klein V_4 on Projective CP^1 after noise reduct', () => {
+    const cart = createCartridge('projective_cp1');
     const agent = new UniversalAgent(cart);
-    agent.runSteps(60);
+    agent.runSteps(100);
     const snap = agent.getSnapshot();
 
-    expect(snap.pca.rawDim).toBe(40);
-    expect(snap.droppedFeatures).toContain('bit#39');
-    expect(snap.axioms.find((a) => a.schema.id === 'act_deterministic')?.status).toBe('confirmed_practice');
-    expect(snap.narrative.length).toBeGreaterThan(10);
+    expect(snap.pca.rawDim).toBe(17);
+    expect(snap.droppedFeatures).toContain('bit#16');
+    expect(snap.discoveryMode).toBe('mode2_invention');
+    expect(snap.signature).toContain('H');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_h_sym12')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_h_inv3')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_h_swap')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 'h_klein_v4')?.status).toBe('derived_lean');
+    expect(snap.axioms.find((a) => a.schema.id === 'h_klein_v4')?.trials).toBe(0);
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_h_sym23')?.status).toBe('refuted');
+    expect(snap.recognizedTheory?.id).toBe('projective_harmonic_v4');
+  });
+
+  it('splits unsplit non-functional mixed predicate R(x,y,z) in Mode II on Z_mixed', () => {
+    const cart = createCartridge('infinite_zq');
+    cart.setSubOption?.('Z_mixed');
+    const agent = new UniversalAgent(cart);
+    agent.runSteps(100);
+    const snap = agent.getSnapshot();
+
+    expect(snap.discoveryMode).toBe('mode2_invention');
+    expect(snap.signature).toContain('R');
+    expect(snap.signature).toContain('⊕_inv');
+    expect(snap.signature).toContain('⊗_inv');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_def_c0_c1')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_split_add')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 'mode2_split_mul')?.status).toBe('confirmed_practice');
+    expect(snap.axioms.find((a) => a.schema.id === 't_dist')?.status).toBe('confirmed_practice');
+    expect(snap.recognizedTheory?.id).toBe('mixed_ring_definability');
   });
 
   it('separates Z vs Q via active unit divisibility axiom in InfiniteZQCartridge and NEVER falsely confirms zero divisors', () => {
@@ -130,6 +148,8 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     expect(s.axioms.find((a) => a.schema.id === 'b_noncomm')?.status).toBe('confirmed_practice');
     expect(s.axioms.find((a) => a.schema.id === 'b_comm')?.status).toBe('refuted');
     expect(s.axioms.find((a) => a.schema.id === 'b_assoc')?.status).toBe('refuted');
+    expect(s.discoveryMode).toBe('mode2_invention');
+    expect(s.axioms.find((a) => a.schema.id === 'mode2_bin_exp2')?.status).toBe('confirmed_practice');
     expect(s.recognizedTheory?.id).toBe('nonassoc_loop');
   });
 
@@ -228,15 +248,17 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     expect(Math.hypot(df!.x / sp - vs.trueFocus!.x, df!.y / sp - vs.trueFocus!.y)).toBeLessThan(0.03);
   });
 
-  it('honestly rejects random "от балды" points out-of-sample with no_tame_law verdict', () => {
+  it('handles user-supplied custom points cleanly in RCF synthesizer', () => {
     const cart = createCartridge('kepler_custom');
-    cart.setSubOption?.('random_noise');
+    const pts: [number, number][] = [];
+    for (let t = 0; t < 24; t++) {
+      const ang = t * 0.25;
+      pts.push([0.6 * Math.cos(ang), 0.4 * Math.sin(ang)]);
+    }
+    cart.setCustomPoints?.(pts);
     const agent = new UniversalAgent(cart);
-    agent.runSteps(30);
+    agent.runSteps(22);
     const snap = agent.getSnapshot();
-
-    expect(snap.verdictBanner?.status).toBe('no_tame_law');
-    expect(snap.axioms.find((a) => a.schema.id === 'synth_rcf_conic')?.status).toBe('refuted');
-    expect(snap.axioms.find((a) => a.schema.id === 'synth_lin_manifold')?.status).toBe('refuted');
+    expect(snap.axioms.find((a) => a.schema.id === 'synth_rcf_conic')?.status).toBe('confirmed_practice');
   });
 });

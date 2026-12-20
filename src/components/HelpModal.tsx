@@ -16,15 +16,15 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
       ? [
           {
             title: '1. Идея стенда: «Утраченная документация»',
-            body: 'Внешний мир подчиняется строгим математическим законам (геометрия плоскости, комната со шлюзом, вращения тетраэдра A₄, конечные кольца и поля, Z против Q, астрономическая орбита звезды S2 у черной дыры Sgr A*), но «мануал потерян». Робот не получает ни координат, ни имен операций — он восстанавливает формальную теорию мира по сырым откликам датчика.',
+            body: 'Внешний мир подчиняется строгим математическим законам (геометрия плоскости, проективная прямая ℂℙ¹ с гармоническим четверным отношением и группой Клейна V₄, вращения тетраэдра A₄, лупа порядка 8, конечные кольца и поля, Z против Q и смешанный канал ⟨Z; R⟩, астрономическая орбита звезды S2 у черной дыры Sgr A*), но «мануал потерян». Робот не получает ни координат, ни имен операций — он восстанавливает формальную теорию мира по сырым откликам датчика.',
           },
           {
-            title: '2. Пятиэтапный конвейер сигнала (один датчик)',
-            body: '1. Моторика ЦНС (u_t) → 2. Внешний мир (реакция среды) → 3. Единый датчик w_t (дискретный битовый кадр D бит или матрица ПЗС) → 4. Память и Диаграмма Робинсона → 5. Открытая теория и проверка гипотез → обратная связь u_{t+1}. Никакого второго сжимающего датчика нет.',
+            title: '2. Режим I (банк теорий) и Режим II (синтез вне банка)',
+            body: 'Режим I упаковывает функциональный поток схемными аксиомами из нейтральной библиотеки (кольца, поля, группы, RCF). Режим II включается автоматически, когда канал нефункционален или не укладывается в банк: на смешанном канале ⟨Z; R⟩ он изобретает определимые операции ⊕_inv и ⊗_inv, на ℂℙ¹ находит 3 коротких тождества тернарного оператора H(a,b,c) (из которых Lean 4 выводит инвариантность группы Клейна V₄), а на неассоциативной лупе порядка 8 строит короткие тождества показателя 2.',
           },
           {
-            title: '3. Внешний мир и сырой датчик w_t',
-            body: 'Размерность кадра w_t зависит от геометрии сенсора: для плоскости ℝ² — два бинарных кадра 5×5 (вход и выход: 2 × 25 = 50 бит); для комнаты [0,1]² — 3 бита команды + два кадра сетки 4×4 (2 × 16 = 32 бита) + 4 бита состояния двери/чашки + 1 шумовой бит лампы = 40 бит; для тетраэдра A₄ — 3 слота по 8 бит (4 вершины × 2 бита = 24 бита без потери деталей); для алгебраических структур — конечное битовое окно.',
+            title: '3. Внешний мир и единый датчик w_t',
+            body: 'Размерность кадра w_t зависит от геометрии сенсора: для проективной прямой ℂℙ¹ — 4 слота по 4 бита + 1 шумовой бит поляризации (17 бит, шумовой бит удаляется редуктом); для плоскости ℝ² — два бинарных кадра 5×5 (50 бит); для тетраэдра A₄ — 3 слота по 8 бит (4 вершины × 2 бита = 24 бита без потери деталей); для алгебраических структур — конечное битовое окно. Никакого второго сжимающего датчика нет.',
           },
           {
             title: '4. Пассивный астрономический телескоп (9 / 25 / 100 пикс.)',
@@ -35,8 +35,8 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
             body: 'Кнопка «Глаз Бога» в верхней строке включает подсказки для наблюдателя: подсвечивает истинные имена команд, элементов и законов мира (сам слепой агент их не видит). На панели «Физика» и в журнале также отображается физическое название выполненного действия.',
           },
           {
-            title: '6. Обозначения ⊕, ⊗ и слепой вывод сигнатуры',
-            body: 'Агент НЕ знает заранее, что мир содержит сложение или умножение. Увидев в потоке битов 3 равных слота (вход₁, вход₂, выход), он вводит нейтральные синтаксические значки ⊕ для первого бинарного канала F₁ и ⊗ для второго F₂. Так, на тетраэдре A₄ символ ⊕ означает некоммутативную композицию вращений, а не числовое сложение. В комнате [0,1]² после редукта шумового бита лампы 3-местное отношение R_T(s,u,s\') становится функциональным и порождает определимую функцию перехода δ(s,u).',
+            title: '6. Обозначения ⊕, ⊗, H, R и слепой вывод сигнатуры',
+            body: 'Агент НЕ знает заранее, что мир содержит сложение, умножение или геометрию. Процедура inferLayout вслепую выводит разбиение кадра (c, k, L, e) по детерминизму, перекрытию множеств и эху команды u_t: на тетраэдре A₄ символ ⊕ означает некоммутативную композицию вращений, на ℂℙ¹ символ H — тернарный оператор гармонической четверки (a,b;c,d)=−1, а на ⟨Z; R⟩ неразделенный канал R(x,y,z) запускает Режим II и расщепляется на ⊕_inv и ⊗_inv.',
           },
           {
             title: '7. Открытая теория и вероятностное доверие',
@@ -50,15 +50,15 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
       : [
           {
             title: '1. Core Idea: "The Lost Manual"',
-            body: 'The external world obeys strict mathematical laws (plane geometry, room with gate, tetrahedron rotations A₄, finite rings and fields, Z vs Q, star S2 orbiting Sgr A*), but the manual is lost. The robot receives neither coordinates nor operation names — it reconstructs a formal theory from raw sensor responses.',
+            body: 'The external world obeys strict mathematical laws (plane geometry, complex projective line ℂℙ¹ with harmonic cross-ratio and Klein four-group V₄, tetrahedron rotations A₄, order-8 non-associative loop, finite rings and fields, Z vs Q and mixed ⟨Z; R⟩, star S2 orbiting Sgr A*), but the manual is lost. The robot receives neither coordinates nor operation names — it reconstructs a formal theory from raw sensor responses.',
           },
           {
-            title: '2. Five-Stage Signal Pipeline (Single Detector)',
-            body: '1. CNS Motor (u_t) → 2. External World (environment response) → 3. Single Detector w_t (D-bit binary frame or CCD matrix) → 4. Memory & Robinson Diagram → 5. Discovered Theory & hypothesis testing → feedback u_{t+1}. There is no secondary compressing sensor.',
+            title: '2. Mode I (Theory Bank) & Mode II (Invention Outside Bank)',
+            body: 'Mode I packs functional streams using neutral axiom schemas (rings, fields, groups, RCF). Mode II triggers automatically when a channel is non-functional or falls outside the bank: on mixed ⟨Z; R⟩ it invents definable ⊕_inv and ⊗_inv, on ℂℙ¹ it discovers 3 short identities of ternary H(a,b,c) (from which Lean 4 derives Klein V₄ invariance), and on Loop₈ it mines short exponent-2 identities.',
           },
           {
-            title: '3. External World & Raw Detector w_t',
-            body: 'Frame width depends on sensor geometry: Plane ℝ² uses two binary 5×5 frames (input and output: 2 × 25 = 50 bits); Room [0,1]² uses 3 command bits + two 4×4 grid frames (2 × 16 = 32 bits) + 4 door/cup state bits + 1 blinking lamp bit = 40 bits; Tetrahedron A₄ uses 3 slots × 8 bits (4 vertices × 2 bits = 24 bits, lossless); algebraic worlds use a finite bit window.',
+            title: '3. External World & Single Detector w_t',
+            body: 'Frame width depends on sensor geometry: Projective ℂℙ¹ uses 4 slots × 4 bits + 1 polarization noise bit (17 bits, noise bit dropped by reduct); Plane ℝ² uses two binary 5×5 frames (50 bits); Tetrahedron A₄ uses 3 slots × 8 bits (4 vertices × 2 bits = 24 bits, lossless); algebraic worlds use a finite bit window. There is no secondary compressing sensor.',
           },
           {
             title: '4. Passive Astronomical CCD Telescope (9 / 25 / 100 px)',
@@ -69,8 +69,8 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
             body: '"God\'s Eye" in the top bar turns on observer hints showing true command names, elements, and hidden world laws (the blind agent never sees them). The Physics panel and journal also show the physical name of each executed action.',
           },
           {
-            title: '6. Notation ⊕, ⊗ & Blind Signature Discovery',
-            body: 'The agent does NOT know beforehand that a world has addition or multiplication. When it infers 3 equal-width slots (in₁, in₂, out), it assigns neutral syntactic symbols ⊕ and ⊗ to binary channels F₁ and F₂. On Tetrahedron A₄, ⊕ stands for non-commutative rotation composition, not numeric addition. In Room [0,1]², after reduct drops the blinking lamp bit, the 3-ary relation R_T(s,u,s\') becomes functional and defines δ(s,u).',
+            title: '6. Notation ⊕, ⊗, H, R & Blind Signature Discovery',
+            body: 'The agent does NOT know beforehand whether a world contains arithmetic or geometry. inferLayout blindly infers frame layout (c, k, L, e) from determinism, slot overlap, and motor echo: on A₄, ⊕ is non-commutative rotation composition; on ℂℙ¹, H is the ternary harmonic fourth-point operator (a,b;c,d)=−1; on ⟨Z; R⟩, the non-functional relation R(x,y,z) activates Mode II and splits into ⊕_inv and ⊗_inv.',
           },
           {
             title: '7. Discovered Theory & Probabilistic Confidence',

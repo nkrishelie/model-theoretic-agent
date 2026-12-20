@@ -395,6 +395,48 @@ export const CLASSICAL_THEORY_CATALOG: ClassicalTheoryEntry[] = [
     ],
   },
   {
+    id: 'projective_harmonic_v4',
+    titleRu: 'Проективная геометрия ℂℙ¹: гармоническая четверка и группа Клейна V₄',
+    titleEn: 'Projective Geometry ℂℙ¹: Harmonic Quadruple & Klein Four-Group V₄',
+    branchRu: 'Геометрия · Режим II',
+    branchEn: 'Geometry · Mode II',
+    summaryRu: 'Четверное отношение (a,b;c,d) = −1 на комплексной проективной прямой ℂℙ¹ = ℂ ∪ {∞} порождает тернарный оператор H(a,b,c)=d, инвариантный относительно четверной группы Клейна V₄ ◁ S₄.',
+    summaryEn: 'Harmonic cross-ratio (a,b;c,d) = −1 on ℂℙ¹ = ℂ ∪ {∞} yields a ternary operator H(a,b,c)=d invariant under the Klein four-group V₄ ◁ S₄.',
+    axioms: [
+      {
+        anchorId: 'reg_harmonic_v4',
+        nameRu: 'Гармоническая четверка и инвариантность V₄',
+        nameEn: 'Harmonic Quadruple & Klein V₄ Invariance',
+        classicLatex: '(a, b; c, d) = \\frac{(a-c)(b-d)}{(a-d)(b-c)} = -1 \\implies d = H(a,b,c) = \\frac{2ab - c(a+b)}{a+b-2c}',
+        blindPatternRu: 'H(x,y,z)=H(y,x,z), H(x,y,H(x,y,z))=z, H(z,H(x,y,z),x)=y ⇒ Inv_{V₄}(H) (Lean 4)',
+        blindPatternEn: 'H(x,y,z)=H(y,x,z), H(x,y,H(x,y,z))=z, H(z,H(x,y,z),x)=y ⇒ Inv_{V₄}(H) (Lean 4)',
+        noteRu: 'Три коротких тождества, найденные в Режиме II без арифметики поля, дедуктивно влекут все 7 нетривиальных симметрий четверки в Lean 4.',
+        noteEn: 'Three short Mode-II identities discovered without field arithmetic deductively entail all 7 nontrivial symmetries of the quadruple in Lean 4.',
+      },
+    ],
+  },
+  {
+    id: 'mixed_ring_definability',
+    titleRu: 'Определимость кольца ℤ из одного смешанного предиката R',
+    titleEn: 'Definability of Ring ℤ from a Single Mixed Predicate R',
+    branchRu: 'Теория моделей · Режим II',
+    branchEn: 'Model Theory · Mode II',
+    summaryRu: 'Даже при смешении сложения и умножения в одном нефункциональном канале R(x,y,z) ⇔ (x+y=z ∨ x·y=z) полная структура кольца ⟨ℤ; 0, 1, +, −, ·, <⟩ определима без параметров.',
+    summaryEn: 'Even when addition and multiplication are merged into a single non-functional channel R(x,y,z) ⇔ (x+y=z ∨ x·y=z), the full ring ⟨ℤ; 0, 1, +, −, ·, <⟩ is parameter-free definable.',
+    axioms: [
+      {
+        anchorId: 'reg_mixed_ring_split',
+        nameRu: 'Расщепление R(x,y,z) на сложение (+) и умножение (·)',
+        nameEn: 'Splitting R(x,y,z) into Addition (+) and Multiplication (·)',
+        classicLatex: 'R(x,y,z) \\iff (x+y=z) \\lor (xy=z) \\;\\Longrightarrow\\; \\varphi_+(x,y,z),\\; \\varphi_{\\cdot}(x,y,z)',
+        blindPatternRu: 'Выделение c₀, c₁, сдвига S(y) и двух функциональных предикатов φ₊, φ_· в Режиме II',
+        blindPatternEn: 'Parameter-free extraction of c₀, c₁, S(y), and two functional predicates φ₊, φ_· in Mode II',
+        noteRu: 'Срабатывает автоматически, когда один канал R содержит коллизии и не упаковывается функциональным банком Режима I.',
+        noteEn: 'Triggers automatically whenever a single channel R has collisions and cannot be packed by Mode I functional bank schemas.',
+      },
+    ],
+  },
+  {
     id: 'unary_symmetries',
     titleRu: 'Группы преобразований и ретракты',
     titleEn: 'Transformation Groups & Retracts',
@@ -629,6 +671,54 @@ export function matchKnownTheory(
       matchedLawsRu: matched.ru.length > 0 ? matched.ru : ['Делители нуля'],
       matchedLawsEn: matched.en.length > 0 ? matched.en : ['Zero divisors'],
       matchedCount: Math.max(1, matched.ru.length),
+    };
+  }
+
+  if (
+    isConfirmed(axioms, 'mode2_h_sym12') &&
+    isConfirmed(axioms, 'mode2_h_inv3') &&
+    isConfirmed(axioms, 'mode2_h_swap')
+  ) {
+    const matched = collectRegistryLaws(axioms, [
+      'mode2_h_sym12',
+      'mode2_h_inv3',
+      'mode2_h_swap',
+      'h_klein_v4',
+    ]);
+    return {
+      id: 'projective_harmonic_v4',
+      theoryAnchorId: 'projective_harmonic_v4',
+      titleRu: 'Проективная геометрия ℂℙ¹: гармоническая четверка и группа Клейна V₄',
+      titleEn: 'Projective Geometry ℂℙ¹: Harmonic Quadruple & Klein Four-Group V₄',
+      shortRu: 'Гармоника ℂℙ¹ (V₄)',
+      shortEn: 'Harmonic ℂℙ¹ (V₄)',
+      matchedLawsRu: matched.ru.length > 0 ? matched.ru : ['Гармоническая четверка', 'Группа Клейна V₄'],
+      matchedLawsEn: matched.en.length > 0 ? matched.en : ['Harmonic quadruple', 'Klein group V₄'],
+      matchedCount: Math.max(3, matched.ru.length),
+    };
+  }
+
+  if (
+    isConfirmed(axioms, 'mode2_def_c0_c1') &&
+    isConfirmed(axioms, 'mode2_split_add') &&
+    isConfirmed(axioms, 'mode2_split_mul')
+  ) {
+    const matched = collectRegistryLaws(axioms, [
+      'mode2_def_c0_c1',
+      'mode2_split_add',
+      'mode2_split_mul',
+      't_dist',
+    ]);
+    return {
+      id: 'mixed_ring_definability',
+      theoryAnchorId: 'mixed_ring_definability',
+      titleRu: 'Кольцо ℤ, расщепленное из одного смешанного предиката R(x,y,z)',
+      titleEn: 'Ring ℤ Recovered from Single Mixed Predicate R(x,y,z)',
+      shortRu: 'Кольцо ℤ из R (Режим II)',
+      shortEn: 'Ring ℤ from R (Mode II)',
+      matchedLawsRu: matched.ru,
+      matchedLawsEn: matched.en,
+      matchedCount: matched.ru.length,
     };
   }
 

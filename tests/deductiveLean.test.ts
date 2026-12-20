@@ -76,30 +76,15 @@ describe('Lean 4 Deductive Filter (Pruning Redundant & Impossible Checks)', () =
     expect(s.axioms.find((a) => a.schema.id === 'u_order4')?.status).toBe('impossible_lean');
   });
 
-  it('Finite rings Z/8Z and F_4 derive absorber via Lean 4 (0 trials); F_4 prunes unit halving by char 2', () => {
+  it('Finite ring Z/8Z derives absorber via Lean 4 (0 trials) and prunes b_noncomm', () => {
     const agentZ8 = new UniversalAgent(createCartridge('finite_z8'));
     agentZ8.runSteps(64);
     const sZ8 = agentZ8.getSnapshot();
     const absZ8 = sZ8.axioms.find((a) => a.schema.id === 't_absorber');
     expect(absZ8?.status).toBe('derived_lean');
     expect(absZ8?.trials).toBe(0);
-
-    const agentF4 = new UniversalAgent(createCartridge('finite_f4'));
-    agentF4.runSteps(32);
-    const sF4 = agentF4.getSnapshot();
-    const absF4 = sF4.axioms.find((a) => a.schema.id === 't_absorber');
-    expect(absF4?.status).toBe('derived_lean');
-    expect(absF4?.trials).toBe(0);
-
-    const divF4 = sF4.axioms.find((a) => a.schema.id === 't_div_c1');
-    expect(divF4?.status).toBe('impossible_lean');
-    expect(divF4?.trials).toBe(0);
-
-    // Commutative rings/fields prune b_noncomm via Lean 4 lean_bin_comm_not_noncomm
     expect(sZ8.axioms.find((a) => a.schema.id === 'b_noncomm')?.status).toBe('impossible_lean');
     expect(sZ8.axioms.find((a) => a.schema.id === 'b_noncomm')?.trials).toBe(0);
-    expect(sF4.axioms.find((a) => a.schema.id === 'b_noncomm')?.status).toBe('impossible_lean');
-    expect(sF4.axioms.find((a) => a.schema.id === 'b_noncomm')?.trials).toBe(0);
   });
 
   it('RCF ballistic_parabola marks synth_rcf_conic as derived_lean from explicit polynomial y = P_2(x)', () => {
@@ -113,24 +98,32 @@ describe('Lean 4 Deductive Filter (Pruning Redundant & Impossible Checks)', () =
     expect(s.axioms.find((a) => a.schema.id === 'synth_rcf_conic')?.status).toBe('derived_lean');
   });
 
-  it('Room [0,1]^2 uses pure FO R_T -> delta expansion (no Aff, no arity mismatch) and prunes act_global_comm via Lean 4', () => {
-    const cart = createCartridge('mini_room');
+  it('Projective CP^1 drops noise bit#16, discovers 3 ternary Mode-II laws, and derives Klein V_4 in Lean 4 (0 trials)', () => {
+    const cart = createCartridge('projective_cp1');
     const agent = new UniversalAgent(cart);
     agent.runSteps(100);
     const s = agent.getSnapshot();
 
-    expect(s.droppedFeatures).toContain('bit#39');
-    expect(s.signature).toContain('R_T');
-    expect(s.signature).toContain('δ');
-    expect(s.axioms.some((a) => a.schema.formula.includes('Aff'))).toBe(false);
-    expect(s.axioms.some((a) => a.schema.formula.includes('Affected'))).toBe(false);
-    expect(s.axioms.find((a) => a.schema.id === 'act_deterministic')?.status).toBe('confirmed_practice');
-    expect(s.axioms.find((a) => a.schema.id === 'act_reversible')?.status).toBe('confirmed_practice');
-    expect(s.axioms.find((a) => a.schema.id === 'act_involutive_toggle')?.status).toBe('confirmed_practice');
-    expect(s.axioms.find((a) => a.schema.id === 'act_noncomm_gate')?.status).toBe('confirmed_practice');
-    expect(s.axioms.find((a) => a.schema.id === 'act_global_comm')?.status).toBe('impossible_lean');
-    expect(s.axioms.find((a) => a.schema.id === 'act_global_comm')?.trials).toBe(0);
-    expect(s.signatureHistory.some((st) => st.signature.includes('δ'))).toBe(true);
+    expect(s.droppedFeatures).toContain('bit#16');
+    expect(s.signature).toContain('H');
+    expect(s.axioms.find((a) => a.schema.id === 'mode2_h_sym12')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'mode2_h_inv3')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'mode2_h_swap')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'h_klein_v4')?.status).toBe('derived_lean');
+    expect(s.axioms.find((a) => a.schema.id === 'h_klein_v4')?.trials).toBe(0);
+    expect(s.axioms.find((a) => a.schema.id === 'mode2_h_sym23')?.status).toBe('refuted');
+  });
+
+  it('compiles standalone app/lean/BlindRecovery.lean with zero sorry and zero warnings in Lean 4.36.0', () => {
+    if (!fs.existsSync(LEAN_BIN)) {
+      console.warn('Lean 4.36.0 binary not found, skipping kernel verification');
+      return;
+    }
+    const leanFile = fs.readFileSync('lean/BlindRecovery.lean', 'utf-8');
+    expect(leanFile).not.toMatch(/\bsorry\b/);
+    const res = runLeanCheck(leanFile);
+    expect(res.status, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`).toBe(0);
+    expect(res.stderr).toBe('');
   });
 
   it('Passive 10x10 (100 px) Telescope has NO coordinate side-channel, fails on coarse 9 px, succeeds on 100 px, and links all axioms to encyclopedia', () => {
@@ -196,16 +189,15 @@ describe('Lean 4 Deductive Filter (Pruning Redundant & Impossible Checks)', () =
       { id: 'collatz', sub: '5n+1', steps: 120, expectTheorem: true },
       { id: 'collatz', sub: '2n+1', steps: 120, expectTheorem: true },
       { id: 'finite_z8', steps: 64, expectTheorem: true },
-      { id: 'finite_f4', steps: 32, expectTheorem: true },
+      { id: 'projective_cp1', steps: 100, expectTheorem: true },
       { id: 'tetrahedron', steps: 100, expectTheorem: false },
       { id: 'loop_8', steps: 64, expectTheorem: false },
       { id: 'galois_f125', steps: 180, expectTheorem: false },
       { id: 'infinite_zq', sub: 'Z', steps: 28, expectTheorem: false },
       { id: 'infinite_zq', sub: 'Q', steps: 28, expectTheorem: false },
-      { id: 'mini_room', steps: 100, expectTheorem: true },
+      { id: 'infinite_zq', sub: 'Z_mixed', steps: 100, expectTheorem: false },
       { id: 'kepler_custom', sub: 'kepler_ellipse', steps: 40, expectTheorem: false },
       { id: 'kepler_custom', sub: 'ballistic_parabola', steps: 30, expectTheorem: true },
-      { id: 'kepler_custom', sub: 'random_noise', steps: 30, expectTheorem: false },
     ];
 
     for (const c of cases) {

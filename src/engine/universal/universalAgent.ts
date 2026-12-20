@@ -8,6 +8,11 @@ import {
   checkUnaryPreGate,
   generateCompilableLean4,
 } from './deductiveEngine';
+import {
+  discoverMixedRingSplitting,
+  synthesizeBinaryFallbackLaws,
+  synthesizeTernaryEquationalLaws,
+} from './mode2Discovery';
 import { PCA10BitCodec } from './pcaCodec';
 import { RCFPointPair, synthesizeRCF } from './rcfSynthesizer';
 import { synthesizeDiscreteFunctionLaw } from './termSynthesizer';
@@ -48,7 +53,7 @@ interface RawFrame {
 
 interface InferredLayout {
   c: number; // leading channel / command prefix bits
-  k: 2 | 3; // number of equal-width object slots
+  k: 2 | 3 | 4; // number of equal-width object slots
   L: number; // bit width of each slot
   e: number; // trailing extra bit (noise candidate)
   score: number;
@@ -59,6 +64,8 @@ type InferredMode =
   | 'unary_and_binary'
   | 'binary_only'
   | 'two_binary'
+  | 'mixed_ternary_rel'
+  | 'ternary_op'
   | 'temporal_action';
 
 /**
@@ -122,6 +129,10 @@ export class UniversalAgent {
   private unaryMap: Map<string, string> = new Map();
   private bin0: Map<string, string> = new Map();
   private bin1: Map<string, string> = new Map();
+  private ternaryMap: Map<string, string> = new Map();
+  private mixedRelTriples: [string, string, string][] = [];
+  private mixedRelCollisions = 0;
+  private discoveryMode: 'mode1_bank' | 'mode2_invention' = 'mode1_bank';
   private temporalMap: Map<string, string> = new Map();
   private temporalConflicts = 0;
   private temporalRepeats = 0;
@@ -209,6 +220,10 @@ export class UniversalAgent {
     this.unaryMap.clear();
     this.bin0.clear();
     this.bin1.clear();
+    this.ternaryMap.clear();
+    this.mixedRelTriples = [];
+    this.mixedRelCollisions = 0;
+    this.discoveryMode = 'mode1_bank';
     this.temporalMap.clear();
     this.temporalConflicts = 0;
     this.temporalRepeats = 0;
@@ -245,7 +260,14 @@ export class UniversalAgent {
   }
 
   private getFactCount(): number {
-    return this.unaryMap.size + this.bin0.size + this.bin1.size + this.temporalMap.size;
+    return (
+      this.unaryMap.size +
+      this.bin0.size +
+      this.bin1.size +
+      this.ternaryMap.size +
+      this.mixedRelTriples.length +
+      this.temporalMap.size
+    );
   }
 
   private selectNextAction(): number {
@@ -304,13 +326,36 @@ export class UniversalAgent {
 
   /**
    * Blind noise-bit detector (Reduct):
-   * A bit j is provably non-deterministic if at least 2 distinct (motorBits, rest_of_frame)
-   * contexts observe BOTH 0 and 1 at position j.
+   * A bit j is provably non-deterministic noise if at least 2 distinct (motorBits, rest_of_frame)
+   * contexts observe BOTH 0 and 1 at position j, AND the multi-bit variation is NOT a genuine
+   * multi-valued relation (where many pairs sharing motorBits differ in ≥ 2 bits simultaneously).
    */
   private detectNoiseBits(): number[] {
     const newlyDropped: number[] = [];
     if (this.rawFrames.length < 8) return newlyDropped;
     const D = this.cartridge.rawDim;
+
+    // Guard against misclassifying a multi-valued relation R(x,y,z) as independent single-bit noise
+    const byMotor = new Map<string, number[][]>();
+    let multiBitDiffPairs = 0;
+    for (const f of this.rawFrames) {
+      let arr = byMotor.get(f.motorBits);
+      if (!arr) {
+        arr = [];
+        byMotor.set(f.motorBits, arr);
+      }
+      for (const prev of arr) {
+        let diff = 0;
+        for (let i = 0; i < D; i++) {
+          if (this.droppedNoiseBits.has(i)) continue;
+          if (prev[i] !== f.bits[i]) diff++;
+          if (diff >= 2) break;
+        }
+        if (diff >= 2) multiBitDiffPairs++;
+      }
+      arr.push(f.bits);
+    }
+    if (multiBitDiffPairs >= 3) return newlyDropped;
 
     for (let j = 0; j < D; j++) {
       if (this.droppedNoiseBits.has(j)) continue;
@@ -356,7 +401,7 @@ export class UniversalAgent {
     let best: InferredLayout = { c: 0, k: 2, L: Math.max(1, Math.floor(Dp / 2)), e: Dp % 2, score: -999 };
 
     for (const c of [0, 1, 2, 3]) {
-      for (const k of [2, 3] as const) {
+      for (const k of [2, 3, 4] as const) {
         for (const e of [0, 1]) {
           const rem = Dp - c - e;
           if (rem <= 0 || rem % k !== 0) continue;
@@ -369,6 +414,7 @@ export class UniversalAgent {
           const detMap = new Map<string, string>();
           let conflicts = 0;
           let prefixMatches = 0;
+          let exactMotorEchoMatches = 0;
 
           for (const f of this.rawFrames) {
             let prefix = '';
@@ -389,16 +435,24 @@ export class UniversalAgent {
               wSum[m] += ones;
             }
 
-            if (k === 2) {
-              sInSet.add(slots[0]);
-            } else {
-              sInSet.add(slots[0]);
-              sInSet.add(slots[1]);
+            const motorExpect = prefix + slots.slice(0, k - 1).join('');
+            const isUnaryDiagEcho =
+              k === 3 &&
+              slots[0] === slots[1] &&
+              f.motorBits.length === prefix.length + L &&
+              f.motorBits === prefix + slots[0];
+            if (
+              (f.motorBits.length === motorExpect.length && f.motorBits === motorExpect) ||
+              isUnaryDiagEcho
+            ) {
+              exactMotorEchoMatches++;
             }
+
+            for (let m = 0; m < k - 1; m++) sInSet.add(slots[m]);
             const outSlot = slots[k - 1];
             sOutSet.add(outSlot);
 
-            const key = k === 2 ? `${prefix}|${slots[0]}` : `${prefix}|${slots[0]}|${slots[1]}`;
+            const key = `${prefix}|${slots.slice(0, k - 1).join('|')}`;
             const known = detMap.get(key);
             if (known !== undefined && known !== outSlot) conflicts++;
             else detMap.set(key, outSlot);
@@ -420,8 +474,18 @@ export class UniversalAgent {
 
           const prefixBonus =
             c === 0 ? 0 : prefixMatches === nFrames ? 0.25 : -0.25;
+          const motorEchoBonus =
+            exactMotorEchoMatches === nFrames ? 0.9 : 0;
 
-          const score = detScore + 0.7 * overlapScore - 0.5 * weightPenalty + prefixBonus - 0.18 * e - 0.01 * c;
+          const score =
+            detScore +
+            0.7 * overlapScore -
+            0.5 * weightPenalty +
+            prefixBonus +
+            motorEchoBonus -
+            0.18 * e -
+            0.01 * c -
+            0.02 * (k - 2);
 
           if (score > best.score) {
             best = { c, k, L, e, score };
@@ -491,25 +555,47 @@ export class UniversalAgent {
     this.unaryMap.clear();
     this.bin0.clear();
     this.bin1.clear();
+    this.ternaryMap.clear();
+    this.mixedRelTriples = [];
+    this.mixedRelCollisions = 0;
+    this.discoveryMode = 'mode1_bank';
     this.temporalMap.clear();
     this.temporalConflicts = 0;
     this.temporalRepeats = 0;
     this.diagramAtoms = [];
 
-    // Pre-scan channels for k === 3 to infer arity (unary diagonal vs genuine binary)
+    // Pre-scan channels for k === 3 to infer arity (unary diagonal, genuine binary, or non-functional mixed relation)
     const chSeen = new Set<number>();
     const chNonDiag = new Set<number>();
+    const ch0ByPair = new Map<string, Set<string>>();
     if (layout.k === 3) {
       for (const f of this.rawFrames) {
         const { prefix, slots } = this.extractSlots(f.bits, activeCols, layout);
         const ch = prefix.length > 0 ? parseInt(prefix, 2) : 0;
         chSeen.add(ch);
         if (slots[0] !== slots[1]) chNonDiag.add(ch);
+        if (ch === 0) {
+          const pk = `${slots[0]},${slots[1]}`;
+          let outs = ch0ByPair.get(pk);
+          if (!outs) {
+            outs = new Set();
+            ch0ByPair.set(pk, outs);
+          }
+          outs.add(slots[2]);
+        }
       }
     }
+    let ch0Collisions = 0;
+    for (const outs of ch0ByPair.values()) {
+      if (outs.size > 1) ch0Collisions++;
+    }
+    this.mixedRelCollisions = ch0Collisions;
 
     let mode: InferredMode = 'unary_only';
-    if (layout.k === 2 && layout.c === 0) {
+    if (layout.k === 4) {
+      mode = 'ternary_op';
+      this.discoveryMode = 'mode2_invention';
+    } else if (layout.k === 2 && layout.c === 0) {
       mode = 'unary_only';
     } else if (layout.k === 2 && layout.c > 0) {
       mode = 'temporal_action';
@@ -520,7 +606,10 @@ export class UniversalAgent {
       if (ch0Diag && ch1Bin) mode = 'unary_and_binary';
       else if (ch0Diag) mode = 'unary_only';
       else if (ch0Bin && ch1Bin) mode = 'two_binary';
-      else if (ch0Bin || ch1Bin) mode = 'binary_only';
+      else if (ch0Bin && !ch1Bin && ch0Collisions >= 3) {
+        mode = 'mixed_ternary_rel';
+        this.discoveryMode = 'mode2_invention';
+      } else if (ch0Bin || ch1Bin) mode = 'binary_only';
       else mode = 'unary_only';
     }
     this.inferredMode = mode;
@@ -541,7 +630,28 @@ export class UniversalAgent {
       let fact = '';
       let cmdKey = f.actionId;
 
-      if (mode === 'unary_only' && layout.k === 2) {
+      if (mode === 'ternary_op' && layout.k === 4) {
+        symA = this.symFor(slots[0]);
+        const symB = this.symFor(slots[1]);
+        const symC = this.symFor(slots[2]);
+        symOut = this.symFor(slots[3]);
+        this.ternaryMap.set(`${symA},${symB},${symC}`, symOut);
+        fact = `H(${symA}, ${symB}, ${symC}) = ${symOut}`;
+        lastNodes = new Set([symA, symB, symC, symOut]);
+        lastEdgeKey = `${symA}->${symOut}`;
+        lastChanged = true;
+        lastFixed = false;
+      } else if (mode === 'mixed_ternary_rel' && layout.k === 3) {
+        symA = this.symFor(slots[0]);
+        const symB = this.symFor(slots[1]);
+        symOut = this.symFor(slots[2]);
+        this.mixedRelTriples.push([symA, symB, symOut]);
+        fact = `R(${symA}, ${symB}, ${symOut})`;
+        lastNodes = new Set([symA, symB, symOut]);
+        lastEdgeKey = `${symA}->${symOut}`;
+        lastChanged = true;
+        lastFixed = false;
+      } else if (mode === 'unary_only' && layout.k === 2) {
         symA = this.symFor(slots[0]);
         symOut = this.symFor(slots[1]);
         this.unaryMap.set(symA, symOut);
@@ -1471,6 +1581,90 @@ export class UniversalAgent {
         discoveries.push(`c₀ = ${this.c0Sym} ∈ dcl(∅)`);
       }
       this.evalBinaryLaws(this.bin0.size > 0 ? this.bin0 : this.bin1, objs, axioms);
+      // Mode II-B fallback: when standard group associativity fails (e.g. Loop₈), mine short depth-≤2 laws
+      const assocAx = axioms.find((a) => a.schema.id === 'b_assoc');
+      if (assocAx?.status === 'refuted') {
+        this.discoveryMode = 'mode2_invention';
+        const fallback = synthesizeBinaryFallbackLaws(
+          this.bin0.size > 0 ? this.bin0 : this.bin1,
+          objs,
+          this.c0Sym,
+          CONFIRM_TRIALS_TARGET
+        );
+        axioms.push(...fallback);
+      }
+    } else if (this.inferredMode === 'ternary_op') {
+      this.discoveryMode = 'mode2_invention';
+      signature.push('H');
+      if (this.droppedNoiseBits.size > 0) {
+        const list = Array.from(this.droppedNoiseBits)
+          .sort((a, b) => a - b)
+          .map((b) => `bit#${b}`)
+          .join(', ');
+        discoveries.push(`Редукт: ${list} удален`);
+      }
+      autLabel = 'PGL(2,ℂ)';
+      const tLaws = synthesizeTernaryEquationalLaws(this.ternaryMap, CONFIRM_TRIALS_TARGET);
+      axioms.push(...tLaws);
+    } else if (this.inferredMode === 'mixed_ternary_rel') {
+      this.discoveryMode = 'mode2_invention';
+      signature.push('R');
+      discoveries.push(`Коллизии в R(x,y,?): ${this.mixedRelCollisions} → запуск Режима II`);
+      const split = discoverMixedRingSplitting(this.mixedRelTriples, objs, CONFIRM_TRIALS_TARGET);
+      axioms.push(...split.axioms);
+      if (split.success && split.c0 && split.c1) {
+        this.c0Sym = split.c0;
+        this.c1Sym = split.c1;
+        signature.push('⊕_inv', '⊗_inv', `c₀=${split.c0}`, `c₁=${split.c1}`);
+        autLabel = '1 (жесткая)';
+        discoveries.push(`c₀=${split.c0}, c₁=${split.c1} ∈ dcl(∅)`);
+        // Verify distributivity on the Mode-II invented tables (invBin0, invBin1)
+        const distSchema = AXIOM_LIBRARY.find((a) => a.id === 't_dist');
+        if (distSchema) {
+          let trials = 0;
+          let bad: string | undefined;
+          for (const [yzKey, yz] of split.invBin0) {
+            const [y, z] = yzKey.split(',');
+            for (const x of objs.slice(0, 12)) {
+              const xy = split.invBin1.get(`${x},${y}`);
+              const xz = split.invBin1.get(`${x},${z}`);
+              if (!xy || !xz) continue;
+              const lhs = split.invBin1.get(`${x},${yz}`);
+              const rhs = split.invBin0.get(`${xy},${xz}`);
+              if (lhs !== undefined && rhs !== undefined) {
+                if (lhs === rhs) trials++;
+                else bad = `${x},${y},${z}`;
+              }
+            }
+          }
+          axioms.push(this.makeAxiom(distSchema, trials, Boolean(bad), false, bad));
+        }
+        // Check unit halving on invented addition table ⊕_inv
+        let diagChecked = 0;
+        let divWitness: string | undefined;
+        for (const [k, z] of split.invBin0) {
+          const [a, b] = k.split(',');
+          if (a !== b) continue;
+          diagChecked++;
+          if (z === split.c1) {
+            divWitness = `φ₊(${a},${a})=c₁`;
+            break;
+          }
+        }
+        if (divWitness) {
+          axioms.push(this.makeAxiom(DIVISIBLE_SCHEMA, CONFIRM_TRIALS_TARGET, false, true, divWitness));
+        } else if (diagChecked >= 3) {
+          axioms.push(
+            this.makeAxiom(
+              DIVISIBLE_SCHEMA,
+              diagChecked,
+              true,
+              false,
+              `проверено ${diagChecked} диагоналей φ₊(y,y)≠c₁`
+            )
+          );
+        }
+      }
     } else if (this.inferredMode === 'two_binary') {
       if (this.bin0.size > 0) signature.push('⊕');
       if (this.bin1.size > 0) signature.push('⊗');
@@ -1957,6 +2151,13 @@ export class UniversalAgent {
     };
 
     for (const [a, b] of this.unaryMap) pushEdge(a, b, 'f', 'f');
+    for (const [k, d] of this.ternaryMap) {
+      const [a, b, c] = k.split(',');
+      pushEdge(a, d, 'H', `H(${b},${c})`);
+    }
+    for (const [a, b, z] of this.mixedRelTriples) {
+      pushEdge(a, z, 'R', `R(${b})`);
+    }
     for (const [k, z] of this.bin0) {
       const [a, b] = k.split(',');
       pushEdge(a, z, '⊕', `⊕${b}`);
@@ -2217,6 +2418,7 @@ export class UniversalAgent {
       opticsDepth: this.opticsDepth,
       totalSymbols: this.domainAll.size,
       isPassive: Boolean(this.cartridge.isPassive),
+      discoveryMode: this.discoveryMode,
       detectorGrid: this.cartridge.isPassive
         ? {
             size: Math.max(1, Math.round(Math.sqrt(this.cartridge.rawDim))),

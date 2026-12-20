@@ -1,12 +1,11 @@
 export type CartridgeId =
-  | 'mini_room'
+  | 'projective_cp1'
   | 'plane_inv'
   | 'kepler_custom'
   | 'tetrahedron'
   | 'loop_8'
   | 'collatz'
   | 'finite_z8'
-  | 'finite_f4'
   | 'galois_f125'
   | 'infinite_zq';
 
@@ -18,9 +17,8 @@ export type KeplerPresetOption =
   | 'icarus_jpl'
   | 'kepler_ellipse'
   | 'ballistic_parabola'
-  | 'random_noise'
   | 'custom';
-export type ZQWorldOption = 'Z' | 'Q';
+export type ZQWorldOption = 'Z' | 'Q' | 'Z_mixed';
 
 export interface PlaneVisualState {
   kind: 'plane';
@@ -35,16 +33,22 @@ export interface PlaneVisualState {
   preset?: KeplerPresetOption;
 }
 
-export interface RoomVisualState {
-  kind: 'room';
-  robot: { x: number; y: number };
-  cup: { x: number; y: number; held: boolean };
-  table: { x: number; y: number; w: number; h: number };
-  door: { x: number; y0: number; y1: number; open: boolean };
-  lampOn: boolean;
-  lastAction: string;
-  trail: { x: number; y: number }[];
-  ccdGrid?: { size: number; robotCell: [number, number] };
+export interface ProjectivePointNode {
+  idx: number;
+  label: string;
+  re: number;
+  im: number;
+  isInf?: boolean;
+  sx: number;
+  sy: number;
+}
+
+export interface ProjectiveVisualState {
+  kind: 'projective';
+  points: ProjectivePointNode[];
+  quad: [number, number, number, number];
+  noiseBit: number;
+  v4OrbitLabels: string[];
 }
 
 export interface AlgebraVisualNode {
@@ -84,7 +88,7 @@ export interface TetrahedronVisualState {
 
 export type CartridgeVisualState =
   | PlaneVisualState
-  | RoomVisualState
+  | ProjectiveVisualState
   | AlgebraVisualState
   | TetrahedronVisualState;
 
@@ -166,7 +170,14 @@ export type SynthMeta =
 
 export interface AxiomSchema {
   id: string;
-  kind: 'unary_transition' | 'binary_op' | 'two_binary_ops' | 'unary_and_binary' | 'temporal_action';
+  kind:
+    | 'unary_transition'
+    | 'binary_op'
+    | 'two_binary_ops'
+    | 'unary_and_binary'
+    | 'temporal_action'
+    | 'ternary_op'
+    | 'mode2_synthesized';
   formula: string;
   latex: string;
   descRu: string;
@@ -323,6 +334,7 @@ export interface UniversalSnapshot {
   opticsDepth: number;
   totalSymbols: number;
   isPassive: boolean;
+  discoveryMode?: 'mode1_bank' | 'mode2_invention';
   detectorGrid?: { size: number; frame: number[]; centroid: [number, number] };
   recognizedTheory: RecognizedTheoryMatch | null;
   verdictBanner?: {

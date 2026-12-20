@@ -56,7 +56,6 @@ const KEPLER_PRESETS: { id: KeplerPresetOption; ru: string; en: string }[] = [
   { id: 'icarus_jpl', ru: 'Икар (JPL)', en: 'Icarus (JPL)' },
   { id: 'kepler_ellipse', ru: 'Эталон', en: 'Ref' },
   { id: 'ballistic_parabola', ru: 'Парабола', en: 'Parabola' },
-  { id: 'random_noise', ru: 'Шум', en: 'Noise' },
   { id: 'custom', ru: 'Свои', en: 'Custom' },
 ];
 
@@ -408,7 +407,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             )}
             {cartridgeId === 'infinite_zq' && (
               <div className="flex flex-wrap gap-1">
-                {(['Z', 'Q'] as ZQWorldOption[]).map((m) => (
+                {(['Z', 'Q', 'Z_mixed'] as ZQWorldOption[]).map((m) => (
                   <button
                     key={m}
                     onClick={() => handleChangeSubOption(m)}
@@ -418,7 +417,11 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                         : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {m}
+                    {m === 'Z_mixed'
+                      ? lang === 'ru'
+                        ? 'Смешанный R (Режим II)'
+                        : 'Mixed R (Mode II)'
+                      : m}
                   </button>
                 ))}
               </div>
@@ -491,136 +494,82 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               className="flex-1 min-h-0"
               hint={lang === 'ru' ? 'Колесо мыши: зум · ЛКМ: сдвиг' : 'Wheel: zoom · Drag: pan'}
             >
-              {visualState.kind === 'room' && (
-                <svg viewBox="0 0 360 220" className="w-full h-full">
-                  <rect x="25" y="14" width="310" height="192" fill="#0b1220" stroke="#475569" strokeWidth="2" rx="4" />
-                  {/* 4x4 binary CCD sensor grid overlay */}
-                  {visualState.ccdGrid && (() => {
-                    const sz = visualState.ccdGrid.size;
-                    const cw = 310 / sz;
-                    const ch = 192 / sz;
-                    const [rc, rr] = visualState.ccdGrid.robotCell;
-                    return (
-                      <g>
-                        <rect
-                          x={25 + rc * cw}
-                          y={206 - (rr + 1) * ch}
-                          width={cw}
-                          height={ch}
-                          fill="#0ea5e9"
-                          fillOpacity="0.16"
-                          stroke="#38bdf8"
-                          strokeOpacity="0.55"
-                          strokeWidth="1"
-                        />
-                        {Array.from({ length: sz - 1 }, (_, i) => i + 1).map((k) => (
-                          <React.Fragment key={k}>
-                            <line
-                              x1={25 + k * cw}
-                              y1="14"
-                              x2={25 + k * cw}
-                              y2="206"
-                              stroke="#334155"
-                              strokeOpacity="0.45"
-                              strokeDasharray="3 3"
-                              strokeWidth="0.8"
-                            />
-                            <line
-                              x1="25"
-                              y1={14 + k * ch}
-                              x2="335"
-                              y2={14 + k * ch}
-                              stroke="#334155"
-                              strokeOpacity="0.45"
-                              strokeDasharray="3 3"
-                              strokeWidth="0.8"
-                            />
-                          </React.Fragment>
-                        ))}
-                      </g>
-                    );
-                  })()}
-                  <text x="30" y="200" fontSize="8" fill="#64748b" fontFamily="monospace">(0,0)</text>
-                  <text x="302" y="25" fontSize="8" fill="#64748b" fontFamily="monospace">(1,1)</text>
-                  <text x="68" y="28" fontSize="9" fill="#64748b" fontFamily="monospace">{lang === 'ru' ? 'Зона A' : 'Zone A'}</text>
-                  <text x="236" y="28" fontSize="9" fill="#64748b" fontFamily="monospace">{lang === 'ru' ? 'Зона B' : 'Zone B'}</text>
-                  <rect
-                    x={25 + visualState.table.x * 310}
-                    y={206 - (visualState.table.y + visualState.table.h) * 192}
-                    width={visualState.table.w * 310}
-                    height={visualState.table.h * 192}
-                    fill="#1e293b"
-                    stroke="#64748b"
-                    strokeWidth="1.2"
-                    rx="4"
-                  />
-                  <text
-                    x={25 + (visualState.table.x + visualState.table.w / 2) * 310}
-                    y={206 - (visualState.table.y + visualState.table.h / 2) * 192 + 3}
-                    textAnchor="middle"
-                    fontSize="8"
-                    fill="#94a3b8"
-                    fontFamily="monospace"
-                  >
-                    {lang === 'ru' ? 'Стол' : 'Table'}
-                  </text>
-                  <line x1={25 + 0.5 * 310} y1={14} x2={25 + 0.5 * 310} y2={206 - visualState.door.y1 * 192} stroke="#94a3b8" strokeWidth="5" />
-                  <line x1={25 + 0.5 * 310} y1={206 - visualState.door.y0 * 192} x2={25 + 0.5 * 310} y2={206} stroke="#94a3b8" strokeWidth="5" />
-                  <line
-                    x1={25 + 0.5 * 310}
-                    y1={206 - visualState.door.y0 * 192}
-                    x2={visualState.door.open ? 25 + 0.5 * 310 + 36 : 25 + 0.5 * 310}
-                    y2={visualState.door.open ? 206 - visualState.door.y0 * 192 - 18 : 206 - visualState.door.y1 * 192}
-                    stroke={visualState.door.open ? '#34d399' : '#f59e0b'}
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
-                  {visualState.trail.map((pt, i, arr) => {
-                    if (i === 0) return null;
-                    const prev = arr[i - 1];
-                    return (
-                      <line
-                        key={i}
-                        x1={25 + prev.x * 310}
-                        y1={206 - prev.y * 192}
-                        x2={25 + pt.x * 310}
-                        y2={206 - pt.y * 192}
-                        stroke="#22d3ee"
-                        strokeOpacity={0.2 + (i / arr.length) * 0.45}
-                        strokeWidth="2"
-                      />
-                    );
-                  })}
-                  <circle cx={316} cy={30} r={7} fill={visualState.lampOn ? '#fbbf24' : '#1e293b'} stroke="#f59e0b" strokeWidth="1.2" />
-                  <circle
-                    cx={25 + visualState.cup.x * 310 + (visualState.cup.held ? 10 : 0)}
-                    cy={206 - visualState.cup.y * 192 - (visualState.cup.held ? 8 : 0)}
-                    r={6}
-                    fill="#f472b6"
-                    stroke="#fbcfe8"
-                    strokeWidth="1.4"
-                  />
-                  <circle
-                    cx={25 + visualState.robot.x * 310}
-                    cy={206 - visualState.robot.y * 192}
-                    r={10}
-                    fill="#0284c7"
-                    stroke="#7dd3fc"
-                    strokeWidth="2"
-                  />
-                  <text
-                    x={25 + visualState.robot.x * 310}
-                    y={206 - visualState.robot.y * 192 + 3}
-                    textAnchor="middle"
-                    fontSize="8"
-                    fill="#f8fafc"
-                    fontWeight="bold"
-                    fontFamily="monospace"
-                  >
-                    R
-                  </text>
-                </svg>
-              )}
+              {visualState.kind === 'projective' && (() => {
+                const [qa, qb, qc, qd] = visualState.quad;
+                const ptById = (id: number) => visualState.points[id];
+                const pa = ptById(qa);
+                const pb = ptById(qb);
+                const pc = ptById(qc);
+                const pd = ptById(qd);
+                return (
+                  <svg viewBox="0 0 360 220" className="w-full h-full">
+                    <text x="10" y="15" fontSize="8.8" fill="#94a3b8" fontFamily="monospace">
+                      {godsEye
+                        ? `ℂℙ¹: (a,b;c,d) = −1 · ${visualState.v4OrbitLabels[0]} · шум=${visualState.noiseBit}`
+                        : lang === 'ru'
+                        ? `ℂℙ¹ (16 точек) · H(a,b,c)=d · бит#16=${visualState.noiseBit}`
+                        : `ℂℙ¹ (16 pts) · H(a,b,c)=d · bit#16=${visualState.noiseBit}`}
+                    </text>
+                    {/* Coordinate axes & unit circle of the Riemann sphere projection */}
+                    <line x1="65" y1="114" x2="280" y2="114" stroke="#334155" strokeWidth="1" />
+                    <line x1="172" y1="24" x2="172" y2="204" stroke="#334155" strokeWidth="1" />
+                    <circle cx="172" cy="114" r="38" fill="none" stroke="#334155" strokeDasharray="3 3" strokeWidth="1" />
+                    <text x="275" y="110" fontSize="7.5" fill="#64748b" fontFamily="monospace">Re</text>
+                    <text x="176" y="30" fontSize="7.5" fill="#64748b" fontFamily="monospace">Im</text>
+                    {/* Dashed box for the point at infinity ∞ */}
+                    <rect x="294" y="18" width="52" height="28" rx="6" fill="#0f172a" stroke="#475569" strokeDasharray="3 2" strokeWidth="1" />
+                    <text x="320" y="54" textAnchor="middle" fontSize="7" fill="#64748b" fontFamily="monospace">
+                      {lang === 'ru' ? 'полюс ∞' : 'pole ∞'}
+                    </text>
+                    {/* Harmonic conjugate chords: {a,b} in cyan, {c,d} in amber */}
+                    {pa && pb && snap.tick > 0 && (
+                      <line x1={pa.sx} y1={pa.sy} x2={pb.sx} y2={pb.sy} stroke="#22d3ee" strokeWidth="2.1" strokeOpacity="0.9" />
+                    )}
+                    {pc && pd && snap.tick > 0 && (
+                      <line x1={pc.sx} y1={pc.sy} x2={pd.sx} y2={pd.sy} stroke="#f59e0b" strokeWidth="2.1" strokeDasharray="4 2" strokeOpacity="0.9" />
+                    )}
+                    {/* 16 points of CP^1 */}
+                    {visualState.points.map((pt) => {
+                      const isAB = snap.tick > 0 && (pt.idx === qa || pt.idx === qb);
+                      const isCD = snap.tick > 0 && (pt.idx === qc || pt.idx === qd);
+                      const r = isAB || isCD ? 6.5 : 3.2;
+                      const fill = isAB ? '#0891b2' : isCD ? '#d97706' : '#0f172a';
+                      const stroke = isAB ? '#67e8f9' : isCD ? '#fde68a' : '#64748b';
+                      return (
+                        <g key={pt.idx}>
+                          <circle cx={pt.sx} cy={pt.sy} r={r} fill={fill} stroke={stroke} strokeWidth={isAB || isCD ? 1.8 : 1} />
+                          {(godsEye || isAB || isCD || pt.isInf) && (
+                            <text
+                              x={pt.sx}
+                              y={pt.isInf ? pt.sy + 3 : pt.sy - 8}
+                              textAnchor="middle"
+                              fontSize={pt.isInf ? '9' : '7'}
+                              fontFamily="monospace"
+                              fill={isAB ? '#a5f3fc' : isCD ? '#fef3c7' : '#cbd5e1'}
+                              fontWeight={isAB || isCD ? 'bold' : 'normal'}
+                            >
+                              {godsEye || pt.isInf ? pt.label : `#${pt.idx + 1}`}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                    {/* V_4 Klein group orbit footer */}
+                    {godsEye && snap.tick > 0 && (
+                      <text x="180" y="213" textAnchor="middle" fontSize="7.4" fontFamily="monospace" fill="#fde68a">
+                        {`V₄: ${visualState.v4OrbitLabels.join(' = ')} = −1`}
+                      </text>
+                    )}
+                    {!godsEye && (
+                      <text x="180" y="213" textAnchor="middle" fontSize="7.5" fontFamily="monospace" fill="#64748b">
+                        {lang === 'ru'
+                          ? '4 слота × 4 бита + 1 шумовой бит поляризации (Режим II)'
+                          : '4 slots × 4 bits + 1 polarization noise bit (Mode II)'}
+                      </text>
+                    )}
+                  </svg>
+                );
+              })()}
 
               {visualState.kind === 'plane' && (
                 <svg
@@ -954,9 +903,9 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                   <span className="uppercase tracking-wider text-indigo-300 font-semibold">
                     {lang === 'ru' ? 'Реестр команд (утраченная документация)' : 'Command registry (lost manual)'}
                   </span>
-                  {visualState.kind === 'room' && (
+                  {visualState.kind === 'projective' && (
                     <span className="text-slate-500">
-                      {lang === 'ru' ? 'Лампа:' : 'Lamp:'} {visualState.lampOn ? 'ON' : 'OFF'}
+                      {lang === 'ru' ? 'Шум bit#16:' : 'Noise bit#16:'} {visualState.noiseBit}
                     </span>
                   )}
                 </div>
@@ -1281,7 +1230,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                   <span className="w-2 h-0.5 bg-indigo-400 inline-block rounded" /> ⊗ / F₂
                 </span>
                 <span className="flex items-center gap-1 text-amber-300">
-                  <span className="w-2 h-0.5 bg-amber-400 inline-block rounded" /> δ / R_T
+                  <span className="w-2 h-0.5 bg-amber-400 inline-block rounded" /> H / R
                 </span>
                 <span className="text-slate-400">
                   |D|={snap.totalSymbols} · {lang === 'ru' ? 'атомов' : 'atoms'}: {snap.diagramAtoms.length}
@@ -1321,7 +1270,12 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                           />
                         );
                       }
-                      const col = e.op === 'F₂' ? '#818cf8' : e.op === 'T' ? '#fbbf24' : '#38bdf8';
+                      const col =
+                        e.op === '⊗' || e.op === 'F₂'
+                          ? '#818cf8'
+                          : e.op === 'H' || e.op === 'R' || e.op === 'δ' || e.op === 'R_T'
+                          ? '#fbbf24'
+                          : '#38bdf8';
                       return (
                         <line
                           key={i}
@@ -1399,6 +1353,23 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
                   |Aut|: {snap.autLabel}
                 </span>
+                {snap.discoveryMode && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded border ${
+                      snap.discoveryMode === 'mode2_invention'
+                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {snap.discoveryMode === 'mode2_invention'
+                      ? lang === 'ru'
+                        ? 'Режим II: синтез вне банка'
+                        : 'Mode II: synthesis'
+                      : lang === 'ru'
+                      ? 'Режим I: банк теорий'
+                      : 'Mode I: bank'}
+                  </span>
+                )}
                 {snap.leanPrunedCount > 0 && (
                   <RichTooltip
                     title={lang === 'ru' ? 'Дедуктивный фильтр Lean 4' : 'Lean 4 Deductive Filter'}
@@ -1626,6 +1597,8 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
           if (cartridgeId === 'infinite_zq') {
             return sub === 'Q'
               ? lang === 'ru' ? 'Рациональные Q' : 'Rationals Q'
+              : sub === 'Z_mixed'
+              ? lang === 'ru' ? 'Целые ⟨Z; R⟩ (Режим II)' : 'Integers ⟨Z; R⟩ (Mode II)'
               : lang === 'ru' ? 'Целые Z' : 'Integers Z';
           }
           if (cartridgeId === 'plane_inv' && sub) {

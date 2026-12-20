@@ -259,6 +259,32 @@ const THM_BIN_NONCOMM_NOT_COMM = `theorem lean_bin_noncomm_not_comm {α : Type} 
   obtain ⟨x, y, hne⟩ := h_nc
   exact hne (h_comm x y)`;
 
+const THM_HARMONIC_KLEIN_V4 = `theorem lean_harmonic_klein_v4 {α : Type} (H : α → α → α → α)
+    (h_sym12 : ∀ a b c, H a b c = H b a c)
+    (h_inv3  : ∀ a b c, H a b (H a b c) = c)
+    (h_swap  : ∀ a b c, H c (H a b c) a = b) :
+    ∀ a b c d, d = H a b c →
+      (H b a c = d) ∧
+      (H a b d = c) ∧
+      (H b a d = c) ∧
+      (H c d a = b) ∧
+      (H d c a = b) ∧
+      (H c d b = a) ∧
+      (H d c b = a) := by
+  intro a b c d hd
+  subst hd
+  have h1 : H b a c = H a b c := (h_sym12 a b c).symm
+  have h2 : H a b (H a b c) = c := h_inv3 a b c
+  have h3 : H b a (H a b c) = c := by rw [← h_sym12 a b (H a b c), h2]
+  have h4 : H c (H a b c) a = b := h_swap a b c
+  have h5 : H (H a b c) c a = b := by rw [← h_sym12 c (H a b c) a, h4]
+  have h6 : H c (H a b c) b = a := by
+    have h_step := h_inv3 c (H a b c) a
+    rw [h4] at h_step
+    exact h_step
+  have h7 : H (H a b c) c b = a := by rw [← h_sym12 c (H a b c) b, h6]
+  exact ⟨h1, h2, h3, h4, h5, h6, h7⟩`;
+
 const THM_TRANSLATION_CONST_SPEED = `theorem lean_translation_const_speed {R : Type}
     (sub add : R → R → R) (bx by_ : R)
     (h_add_sub : ∀ a b, sub (add a b) a = b)
@@ -973,6 +999,39 @@ export function applyDeductiveClosure(
     );
   }
 
+  // 10. Ternary projective harmonic symmetries => full Klein four-group V₄ invariance (derived_lean)
+  const hSym12 = findPremise(axioms, 'mode2_h_sym12');
+  const hInv3 = findPremise(axioms, 'mode2_h_inv3');
+  const hSwap = findPremise(axioms, 'mode2_h_swap');
+  const hV4 = findPremise(axioms, 'h_klein_v4');
+  if (
+    isActivePremise(hSym12) &&
+    isActivePremise(hInv3) &&
+    isActivePremise(hSwap) &&
+    hSym12 &&
+    hInv3 &&
+    hSwap &&
+    hV4 &&
+    hV4.status !== 'refuted'
+  ) {
+    replaceAxiom(
+      'h_klein_v4',
+      makeDerivedState(
+        hV4.schema,
+        [hSym12, hInv3, hSwap],
+        {
+          kind: 'derived',
+          premiseIds: ['mode2_h_sym12', 'mode2_h_inv3', 'mode2_h_swap'],
+          sequent: 'Sym₁₂(H), Inv₃(H), Swap(H) ⊢ Invariance_V₄(H)',
+          sequentLatex: 'H(x,y,z){=}H(y,x,z),\\;H(x,y,H(x,y,z)){=}z,\\;H(z,H(x,y,z),x){=}y \\vdash \\mathrm{Inv}_{V_4}(H)',
+          leanTheoremName: 'lean_harmonic_klein_v4',
+          leanCode: THM_HARMONIC_KLEIN_V4,
+        },
+        hV4.confirmTarget
+      )
+    );
+  }
+
   const prunedCount = axioms.filter(
     (a) => a.status === 'derived_lean' || a.status === 'impossible_lean'
   ).length;
@@ -1001,6 +1060,8 @@ export function generateCompilableLean4(
   if (snap.signature.includes('f(x)')) lines.push(`  f : α → α`);
   if (snap.signature.includes('⊕')) lines.push(`  opAdd : α → α → α`);
   if (snap.signature.includes('⊗')) lines.push(`  opMul : α → α → α`);
+  if (snap.signature.includes('H')) lines.push(`  H : α → α → α → α`);
+  if (snap.signature.includes('R')) lines.push(`  R : α → α → α → Prop`);
   if (c0Sym) lines.push(`  c0 : α  -- ${c0Sym}`);
   if (c1Sym) lines.push(`  c1 : α  -- ${c1Sym}`);
   if (snap.signature.includes('R_T')) lines.push(`  R_T : α → Nat → α → Prop`);
