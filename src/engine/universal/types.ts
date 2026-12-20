@@ -3,6 +3,7 @@ export type CartridgeId =
   | 'plane_inv'
   | 'kepler_custom'
   | 'tetrahedron'
+  | 'loop_8'
   | 'collatz'
   | 'finite_z8'
   | 'finite_f4'

@@ -289,6 +289,16 @@ export const CLASSICAL_THEORY_CATALOG: ClassicalTheoryEntry[] = [
         noteRu: 'Повороты тетраэдра вокруг разных вершин не перестановочны: (1 2 3)∘(1 2 4) ≠ (1 2 4)∘(1 2 3).',
         noteEn: 'Vertex rotations of a tetrahedron do not commute: (1 2 3)∘(1 2 4) ≠ (1 2 4)∘(1 2 3).',
       },
+      {
+        anchorId: 'reg_loop_nonassoc',
+        nameRu: 'Неассоциативная лупа (квазигруппа с единицей)',
+        nameEn: 'Non-Associative Loop (Quasigroup with Identity)',
+        classicLatex: '\\exists a, b, c\\;((a \\oplus b) \\oplus c \\neq a \\oplus (b \\oplus c))',
+        blindPatternRu: 'Сокращение, единица c₀ и обратные подтверждены, но ассоциативность опровергнута',
+        blindPatternEn: 'Cancellation, identity c₀, and inverses hold, while associativity is refuted',
+        noteRu: 'Редкий контрпример (2 переставленные ячейки в таблице Z₂³) ломает групповую структуру; статистическая интерполяция склонна его сглаживать.',
+        noteEn: 'A sparse counterexample (2 swapped cells in Z₂³) breaks associativity; statistical interpolation tends to smooth it away.',
+      },
     ],
   },
   {
@@ -648,6 +658,26 @@ export function matchKnownTheory(
       shortEn: 'Discrete Ring (Z)',
       matchedLawsRu: [...matched.ru, 'Неделимость единицы (¬∃y y⊕y=c₁)'],
       matchedLawsEn: [...matched.en, 'Indivisible unit (¬∃y y⊕y=c₁)'],
+      matchedCount: matched.ru.length + 1,
+    };
+  }
+
+  if (
+    isConfirmed(axioms, 'b_neutral') &&
+    isConfirmed(axioms, 'b_cancel') &&
+    isConfirmed(axioms, 'b_inverse') &&
+    isRefuted(axioms, 'b_assoc')
+  ) {
+    const matched = collectRegistryLaws(axioms, ['b_neutral', 'b_cancel', 'b_inverse', 'b_noncomm']);
+    return {
+      id: 'nonassoc_loop',
+      theoryAnchorId: 'group_theory',
+      titleRu: 'Неассоциативная лупа (квазигруппа с единицей)',
+      titleEn: 'Non-Associative Loop (Quasigroup with Identity)',
+      shortRu: 'Неассоциативная лупа',
+      shortEn: 'Non-Assoc Loop',
+      matchedLawsRu: [...matched.ru, 'Контрпример к ассоциативности'],
+      matchedLawsEn: [...matched.en, 'Associativity counterexample'],
       matchedCount: matched.ru.length + 1,
     };
   }

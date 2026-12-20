@@ -198,6 +198,7 @@ describe('Lean 4 Deductive Filter (Pruning Redundant & Impossible Checks)', () =
       { id: 'finite_z8', steps: 64, expectTheorem: true },
       { id: 'finite_f4', steps: 32, expectTheorem: true },
       { id: 'tetrahedron', steps: 100, expectTheorem: false },
+      { id: 'loop_8', steps: 64, expectTheorem: false },
       { id: 'galois_f125', steps: 180, expectTheorem: false },
       { id: 'infinite_zq', sub: 'Z', steps: 28, expectTheorem: false },
       { id: 'infinite_zq', sub: 'Q', steps: 28, expectTheorem: false },

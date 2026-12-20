@@ -117,6 +117,22 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     expect(s.recognizedTheory?.id).toBe('nonabelian_group');
   });
 
+  it('catches the sparse counterexample on non-associative order-8 Loop (refutes b_assoc and b_comm)', () => {
+    const cart = createCartridge('loop_8');
+    const agent = new UniversalAgent(cart);
+    agent.runSteps(64);
+    const s = agent.getSnapshot();
+
+    expect(s.pca.rawDim).toBe(10);
+    expect(s.axioms.find((a) => a.schema.id === 'b_neutral')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'b_cancel')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'b_inverse')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'b_noncomm')?.status).toBe('confirmed_practice');
+    expect(s.axioms.find((a) => a.schema.id === 'b_comm')?.status).toBe('refuted');
+    expect(s.axioms.find((a) => a.schema.id === 'b_assoc')?.status).toBe('refuted');
+    expect(s.recognizedTheory?.id).toBe('nonassoc_loop');
+  });
+
   it('has NO hardcoded 3x+1 schema in AXIOM_LIBRARY and blind-synthesizes 3n+1, 5n+1, and 2n+1', () => {
     expect(AXIOM_LIBRARY.some((a) => a.id === 'ub_piecewise_parity')).toBe(false);
     expect(AXIOM_LIBRARY.some((a) => a.formula.includes('3x') || a.formula.includes('x⊕x⊕x'))).toBe(false);

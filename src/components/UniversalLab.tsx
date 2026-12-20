@@ -91,7 +91,7 @@ function parseCustomPointsText(text: string): [number, number][] {
 const AUTO_BATCH_STEPS = 100;
 
 export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => {
-  const [cartridgeId, setCartridgeId] = useState<CartridgeId>('mini_room');
+  const [cartridgeId, setCartridgeId] = useState<CartridgeId>('infinite_zq');
   const [autoRun, setAutoRun] = useState(false);
   const [godsEye, setGodsEye] = useState(false);
   const [showLean, setShowLean] = useState(false);
@@ -104,7 +104,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [, setVersion] = useState(0);
 
-  const agentRef = useRef<UniversalAgent>(new UniversalAgent(createCartridge('mini_room')));
+  const agentRef = useRef<UniversalAgent>(new UniversalAgent(createCartridge('infinite_zq')));
   const autoTargetTickRef = useRef<number>(AUTO_BATCH_STEPS);
   const forceRender = useCallback(() => setVersion((v) => v + 1), []);
 

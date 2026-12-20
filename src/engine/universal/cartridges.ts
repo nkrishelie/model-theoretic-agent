@@ -1736,6 +1736,140 @@ export class TetrahedronA4Cartridge implements WorldCartridge {
   }
 }
 
+// =========================================================================
+// Non-Associative Non-Commutative Loop of Order 8 (intercalate-perturbed Z₂³)
+// =========================================================================
+
+export class NonAssocLoop8Cartridge implements WorldCartridge {
+  readonly id: CartridgeId = 'loop_8';
+  readonly rawDim = 10; // 1 channel bit + 3 equal 3-bit slots (a, b, a ⊕ b)
+  readonly actionCount = 1;
+  readonly titleRu = 'Лупа (8)';
+  readonly titleEn = 'Loop (8)';
+  readonly subtitleRu = 'Неассоциативная некоммутативная лупа порядка 8: 2 переставленные ячейки в таблице Z₂³';
+  readonly subtitleEn = 'Non-associative non-commutative loop of order 8: 2 swapped cells in Z₂³';
+
+  private readonly table: number[][];
+  private readonly perm: number[] = [6, 3, 0, 5, 2, 7, 1, 4]; // fixed scrambled 3-bit labels (e = 110)
+  private readonly schedule: [number, number][];
+  private tick = 0;
+  private lastA = 0;
+  private lastB = 0;
+  private lastOut = 0;
+
+  constructor() {
+    const t: number[][] = Array.from({ length: 8 }, (_, i) =>
+      Array.from({ length: 8 }, (_, j) => i ^ j)
+    );
+    // Swap intercalate on rows {4,5}, cols {6,7}: preserves Latin square, identity 0, inverses,
+    // while breaking commutativity ((4,6)) and associativity ((2,4,6)).
+    t[4][6] = 3;
+    t[4][7] = 2;
+    t[5][6] = 2;
+    t[5][7] = 3;
+    this.table = t;
+
+    const sched: [number, number][] = [];
+    const seen = new Set<string>();
+    const push = (a: number, b: number) => {
+      const k = `${a},${b}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        sched.push([a, b]);
+      }
+    };
+    // 1. Identity rows & cols (0 is identity)
+    for (let j = 0; j < 8; j++) {
+      push(0, j);
+      push(j, 0);
+    }
+    // 2. Two-sided inverses (every element is self-inverse)
+    for (let j = 1; j < 8; j++) push(j, j);
+    // 3. Critical non-commuting & non-associative triples
+    for (const [a, b] of [
+      [4, 6], [6, 4], [2, 4], [4, 2], [2, 6], [6, 2], [0, 6], [5, 7], [7, 5],
+    ] as [number, number][]) {
+      push(a, b);
+    }
+    // 4. All remaining cells of the 8×8 Cayley table
+    for (let a = 0; a < 8; a++) {
+      for (let b = 0; b < 8; b++) push(a, b);
+    }
+    this.schedule = sched;
+  }
+
+  reset(): void {
+    this.tick = 0;
+    this.lastA = 0;
+    this.lastB = 0;
+    this.lastOut = 0;
+  }
+
+  step(_actionId: number): CartridgeStepResult {
+    const [a, b] = this.schedule[this.tick % this.schedule.length];
+    const out = this.table[a][b];
+    this.tick++;
+    this.lastA = a;
+    this.lastB = b;
+    this.lastOut = out;
+
+    const ca = this.perm[a];
+    const cb = this.perm[b];
+    const co = this.perm[out];
+    const raw = new Float32Array(this.rawDim);
+    raw[0] = 0;
+    writeBinary(raw, 1, 3, ca);
+    writeBinary(raw, 4, 3, cb);
+    writeBinary(raw, 7, 3, co);
+
+    return {
+      tick: this.tick,
+      rawField: raw,
+      actionId: 0,
+      motorBits: `0${toBits(ca, 3)}${toBits(cb, 3)}`,
+      godsEyeLabel: `e${a} ⊕ e${b} = e${out} [Loop₈]`,
+    };
+  }
+
+  getActionLabel(_actionId: number, lang: 'ru' | 'en'): string {
+    return lang === 'ru' ? 'Бинарная операция (a ⊕ b)' : 'Binary operation (a ⊕ b)';
+  }
+
+  getTrueSummary(lang: 'ru' | 'en'): string {
+    return lang === 'ru'
+      ? 'Неассоциативная некоммутативная лупа порядка 8 (единица, обратные, сокращение; контрпример к ассоциативности и коммутативности).'
+      : 'Non-associative non-commutative loop of order 8 (identity, inverses, cancellation; fails associativity and commutativity).';
+  }
+
+  getTrueDomainHint(): string {
+    return 'Loop₈ (8 элементов)';
+  }
+
+  getVisualState(): AlgebraVisualState {
+    const nodes: AlgebraVisualNode[] = Array.from({ length: 8 }, (_, i) => {
+      const ang = (2 * Math.PI * i) / 8 - Math.PI / 2;
+      return {
+        idx: i,
+        trueLabel: i === 0 ? 'e' : `g${i}`,
+        x: 180 + Math.cos(ang) * 76,
+        y: 112 + Math.sin(ang) * 74,
+        isActiveIn: i === this.lastA || i === this.lastB,
+        isActiveOut: i === this.lastOut,
+      };
+    });
+    return {
+      kind: 'algebra',
+      title: 'Лупа порядка 8 (возмущенная Z₂³)',
+      nodes,
+      lastOp: '⊕',
+      lastA: this.lastA,
+      lastB: this.lastB,
+      lastOut: this.lastOut,
+      lastFormulaTrue: `g${this.lastA} ⊕ g${this.lastB} = g${this.lastOut}`,
+    };
+  }
+}
+
 export function createCartridge(id: CartridgeId): UniversalCartridge {
   switch (id) {
     case 'mini_room':
@@ -1746,6 +1880,8 @@ export function createCartridge(id: CartridgeId): UniversalCartridge {
       return new KeplerCustomCartridge();
     case 'tetrahedron':
       return new TetrahedronA4Cartridge();
+    case 'loop_8':
+      return new NonAssocLoop8Cartridge();
     case 'collatz':
       return new CollatzCartridge();
     case 'finite_z8':
@@ -1760,13 +1896,14 @@ export function createCartridge(id: CartridgeId): UniversalCartridge {
 }
 
 export const ALL_CARTRIDGE_IDS: CartridgeId[] = [
+  'infinite_zq',
   'mini_room',
   'plane_inv',
   'kepler_custom',
   'tetrahedron',
+  'loop_8',
   'collatz',
   'finite_z8',
   'finite_f4',
   'galois_f125',
-  'infinite_zq',
 ];
