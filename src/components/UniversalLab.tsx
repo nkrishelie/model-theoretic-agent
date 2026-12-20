@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BookOpen,
   Cpu,
-  Database,
   Eye,
   EyeOff,
   FastForward,
@@ -33,7 +32,6 @@ import { UniversalAgent } from '../engine/universal/universalAgent';
 import { HelpModal } from './HelpModal';
 import { LeanModal } from './LeanModal';
 import { MathFormula } from './MathFormula';
-import { PipelineStrip } from './PipelineStrip';
 import { RegistryModal } from './RegistryModal';
 import { RichTooltip } from './RichTooltip';
 import { TheoryModal } from './TheoryModal';
@@ -91,7 +89,7 @@ function parseCustomPointsText(text: string): [number, number][] {
   return pts;
 }
 
-const AUTO_STOP_TICK = 100;
+const AUTO_BATCH_STEPS = 100;
 
 export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => {
   const [cartridgeId, setCartridgeId] = useState<CartridgeId>('mini_room');
@@ -104,17 +102,17 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
   const [registryFocusAnchor, setRegistryFocusAnchor] = useState<string | null>(null);
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [customDraft, setCustomDraft] = useState('');
-  const [showRefutedInline, setShowRefutedInline] = useState(false);
-  const [showLeanPrunedInline, setShowLeanPrunedInline] = useState(false);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [, setVersion] = useState(0);
 
   const agentRef = useRef<UniversalAgent>(new UniversalAgent(createCartridge('mini_room')));
+  const autoTargetTickRef = useRef<number>(AUTO_BATCH_STEPS);
   const forceRender = useCallback(() => setVersion((v) => v + 1), []);
 
   const switchCartridge = useCallback(
     (id: CartridgeId) => {
       setAutoRun(false);
+      autoTargetTickRef.current = AUTO_BATCH_STEPS;
       setCartridgeId(id);
       agentRef.current = new UniversalAgent(createCartridge(id));
       setHoveredNodeId(null);
@@ -141,29 +139,39 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
     forceRender();
   }, [forceRender]);
 
+  const handleToggleAuto = useCallback(() => {
+    if (autoRun) {
+      setAutoRun(false);
+      return;
+    }
+    autoTargetTickRef.current = agentRef.current.getSnapshot().tick + AUTO_BATCH_STEPS;
+    setAutoRun(true);
+  }, [autoRun]);
+
   const handleReset = useCallback(() => {
     setAutoRun(false);
+    autoTargetTickRef.current = AUTO_BATCH_STEPS;
     agentRef.current.reset();
     forceRender();
   }, [forceRender]);
 
   useEffect(() => {
     if (!autoRun) return;
-    if (agentRef.current.getSnapshot().tick >= AUTO_STOP_TICK) {
+    if (agentRef.current.getSnapshot().tick >= autoTargetTickRef.current) {
       setAutoRun(false);
       return;
     }
     const id = setInterval(() => {
-      if (agentRef.current.getSnapshot().tick >= AUTO_STOP_TICK) {
+      if (agentRef.current.getSnapshot().tick >= autoTargetTickRef.current) {
         setAutoRun(false);
         return;
       }
       agentRef.current.step(-1);
       forceRender();
-      if (agentRef.current.getSnapshot().tick >= AUTO_STOP_TICK) {
+      if (agentRef.current.getSnapshot().tick >= autoTargetTickRef.current) {
         setAutoRun(false);
       }
-    }, 450);
+    }, 120);
     return () => clearInterval(id);
   }, [autoRun, forceRender]);
 
@@ -220,11 +228,23 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
 
   const nodeById = new Map(snap.diagramNodes.map((n) => [n.id, n]));
 
+  const hasSubOptions =
+    cartridgeId === 'plane_inv' ||
+    cartridgeId === 'collatz' ||
+    cartridgeId === 'kepler_custom' ||
+    cartridgeId === 'infinite_zq';
+
+  const featuredHypothesis =
+    snap.axioms.find((a) => a.status === 'testing') ??
+    snap.axioms.find((a) => a.status === 'confirmed_practice') ??
+    snap.axioms.find((a) => a.status === 'waiting_data') ??
+    null;
+
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#070b14] text-slate-100">
-      {/* Compact Full-Width 2-Row Header */}
+      {/* Clean 3-Row Header */}
       <header className="border-b border-slate-800 bg-[#0b1120] px-3 py-1.5 flex flex-col gap-1.5 shrink-0">
-        {/* Row 1: Brand + World Cartridge Switcher */}
+        {/* Row 1: Title + Encyclopedia + About + God's Eye + Language */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center font-mono font-bold text-xs text-white shadow shadow-cyan-500/20">
@@ -239,12 +259,70 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </div>
               <div className="text-[10px] text-slate-400 hidden xl:block">
                 {lang === 'ru'
-                  ? 'Единый движок · PCA 10 бит · Слепое открытие сигнатуры и теории'
-                  : 'Unified Engine · PCA 10-bit · Blind Signature & Theory Discovery'}
+                  ? 'Слепое открытие сигнатуры · дедуктивный фильтр Lean 4'
+                  : 'Blind Signature Discovery · Lean 4 Deductive Filter'}
               </div>
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => openRegistryAt()}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600/20 hover:bg-amber-600/30 border border-amber-400/45 text-amber-200 text-[11px]"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              {lang === 'ru' ? 'Справочник теорий' : 'Theory Encyclopedia'}
+            </button>
+            <button
+              onClick={() => setShowHelp(true)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/45 text-indigo-200 text-[11px]"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              {lang === 'ru' ? 'О программе' : 'About'}
+            </button>
+            <RichTooltip
+              title={lang === 'ru' ? 'Режим «Глаз Бога»' : "God's Eye Mode"}
+              body={
+                lang === 'ru'
+                  ? 'Режим проверки для наблюдателя: подсвечивает истинные имена команд, элементов и законов скрытого мира. Сам слепой агент этих подсказок не видит.'
+                  : 'Observer inspection mode: reveals true command names, elements, and hidden world laws. The blind agent never receives these hints.'
+              }
+            >
+              <button
+                onClick={() => setGodsEye((g) => !g)}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] transition ${
+                  godsEye
+                    ? 'bg-violet-600/30 border-violet-400 text-violet-200'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {godsEye ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {lang === 'ru' ? 'Глаз Бога' : "God's Eye"}
+              </button>
+            </RichTooltip>
+            <button
+              onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}
+              className="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 font-mono text-[11px] text-slate-200"
+            >
+              {lang.toUpperCase()}
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: World Selector */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-1.5">
+          <RichTooltip
+            title={lang === 'ru' ? 'Тестируемый мир' : 'Test World'}
+            body={
+              lang === 'ru'
+                ? 'Сет предикатов на помеченных объектах (скрытая реляционная структура, наблюдаемая через датчик).'
+                : 'A set of predicates on labeled objects (hidden relational structure observed through the detector).'
+            }
+          >
+            <span className="text-[11px] font-semibold text-cyan-300 underline decoration-dotted decoration-cyan-500/60 cursor-help mr-0.5">
+              {lang === 'ru' ? 'Мир:' : 'World:'}
+            </span>
+          </RichTooltip>
           <div className="flex flex-wrap items-center gap-1">
             {ALL_CARTRIDGE_IDS.map((id) => {
               const c = createCartridge(id);
@@ -252,7 +330,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 <button
                   key={id}
                   onClick={() => switchCartridge(id)}
-                  className={`px-2 py-1 rounded-md border text-[11px] transition ${
+                  className={`px-2 py-0.5 rounded-md border text-[11px] transition ${
                     cartridgeId === id
                       ? 'bg-cyan-600/25 border-cyan-400 text-cyan-200 font-semibold'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
@@ -265,149 +343,22 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
           </div>
         </div>
 
-        {/* Row 2: Controls (left) + Recognized Theory Red Signal Button (right) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <button
-              onClick={handleStep}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px]"
-            >
-              <StepForward className="w-3.5 h-3.5" />
-              {lang === 'ru' ? 'Шаг +1' : 'Step +1'}
-            </button>
-            <button
-              onClick={handleFast}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-200 text-[11px]"
-            >
-              <FastForward className="w-3.5 h-3.5" />
-              +15
-            </button>
-            <button
-              onClick={() => {
-                if (!autoRun && snap.tick >= AUTO_STOP_TICK) return;
-                setAutoRun((r) => !r);
-              }}
-              disabled={!autoRun && snap.tick >= AUTO_STOP_TICK}
-              title={
-                !autoRun && snap.tick >= AUTO_STOP_TICK
-                  ? lang === 'ru'
-                    ? `Автоостановка на шаге ${AUTO_STOP_TICK} (можно продолжить «Шаг +1» или нажать «Сброс»)`
-                    : `Auto-stopped at step ${AUTO_STOP_TICK} (use "Step +1" or "Reset")`
-                  : lang === 'ru'
-                  ? `Автопрогон с остановкой на шаге ${AUTO_STOP_TICK}`
-                  : `Auto-run (stops at step ${AUTO_STOP_TICK})`
-              }
-              className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] ${
-                autoRun
-                  ? 'bg-rose-600/80 border-rose-500 text-white'
-                  : snap.tick >= AUTO_STOP_TICK
-                  ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              {autoRun ? <Pause className="w-3.5 h-3.5" /> : <Play className={`w-3.5 h-3.5 ${snap.tick >= AUTO_STOP_TICK ? 'text-slate-600' : 'text-emerald-400'}`} />}
-              {autoRun ? (lang === 'ru' ? 'Пауза' : 'Pause') : lang === 'ru' ? 'Авто' : 'Auto'}
-            </button>
-            <button
-              onClick={handleReset}
-              className="p-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300"
-              title={lang === 'ru' ? 'Сброс' : 'Reset'}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setGodsEye((g) => !g)}
-              className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] ${
-                godsEye
-                  ? 'bg-violet-600/30 border-violet-400 text-violet-200'
-                  : 'bg-slate-900 border-slate-700 text-slate-400'
-              }`}
-            >
-              {godsEye ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              {lang === 'ru' ? 'Глаз Бога' : "God's Eye"}
-            </button>
-            <button
-              onClick={() => openRegistryAt()}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-amber-600/20 hover:bg-amber-600/30 border border-amber-400/45 text-amber-200 text-[11px]"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              {lang === 'ru' ? 'Справочник' : 'Encyclopedia'}
-            </button>
-            <button
-              onClick={() => setShowLean(true)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-200 text-[11px]"
-            >
-              <FileCode2 className="w-3.5 h-3.5" />
-              Lean 4
-            </button>
-            <button
-              onClick={() => setShowHelp(true)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/45 text-indigo-200 text-[11px]"
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-              {lang === 'ru' ? 'Справка' : 'Help'}
-            </button>
-            <button
-              onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}
-              className="px-2 py-1 rounded-md bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-200"
-            >
-              {lang.toUpperCase()}
-            </button>
-          </div>
-
-          <button
-            onClick={() => setShowTheory(true)}
-            className={`ml-auto flex items-center gap-1.5 px-3 py-1 rounded-md border text-[11px] transition ${
-              snap.recognizedTheory
-                ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-md shadow-red-600/40 font-semibold'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-            }`}
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${snap.recognizedTheory ? 'text-yellow-200' : 'text-slate-400'}`} />
-            {snap.recognizedTheory
-              ? lang === 'ru'
-                ? `Теория распознана: ${snap.recognizedTheory.shortRu}`
-                : `Recognized: ${snap.recognizedTheory.shortEn}`
-              : lang === 'ru'
-              ? 'Открытая теория'
-              : 'Discovered Theory'}
-            <span
-              className={`font-mono text-[10px] px-1.5 rounded ${
-                snap.recognizedTheory
-                  ? 'bg-red-950/70 text-red-100 border border-red-300/40'
-                  : 'bg-slate-950 text-slate-400'
-              }`}
-            >
-              {snap.recognizedTheory
-                ? snap.recognizedTheory.matchedCount
-                : snap.axioms.filter((a) => a.confidence > 0).length}
+        {/* Row 3: World Variant Selector (shown when active world has sub-options) */}
+        {hasSubOptions && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/60 pt-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
+              {lang === 'ru' ? 'Подвид:' : 'Variant:'}
             </span>
-          </button>
-        </div>
-      </header>
-
-      {/* Transparent 6-Stage Pipeline Strip with Directed Flow Arrows & Tooltips */}
-      <PipelineStrip lang={lang} snap={snap} onOpenTheory={() => setShowTheory(true)} />
-
-      {/* FULLSCREEN WORKSPACE: Left (PHYSICS) | Center (MATHEMATICS) | Right Sidebar (OBSERVATION & EXPLANATION LOG) */}
-      <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-        {/* ================= LEFT PANEL: PHYSICS (External World + Detector & Sensor Log) ================= */}
-        <section className="lg:col-span-4 min-h-0 flex flex-col border-r border-slate-800/90 bg-[#090e1a] p-2.5 gap-2">
-          <div className="flex items-center justify-between shrink-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-              {lang === 'ru' ? 'ФИЗИКА · Внешняя тестовая модель' : 'PHYSICS · External World Model'}
-            </span>
-            {/* Sub-options for Plane law or Z/Q */}
             {cartridgeId === 'plane_inv' && (
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {PLANE_LAWS.map((l) => (
                   <button
                     key={l.id}
                     onClick={() => handleChangeSubOption(l.id)}
-                    className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                    className={`px-2 py-0.5 rounded text-[10px] border transition ${
                       subOpt === l.id
-                        ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200 font-semibold'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {lang === 'ru' ? l.ru : l.en}
@@ -416,15 +367,15 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </div>
             )}
             {cartridgeId === 'collatz' && (
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {COLLATZ_LAWS.map((m) => (
                   <button
                     key={m}
                     onClick={() => handleChangeSubOption(m)}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono border transition ${
                       subOpt === m
                         ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200 font-bold'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {m}
@@ -445,10 +396,10 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                         handleChangeSubOption(p.id);
                       }
                     }}
-                    className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                    className={`px-2 py-0.5 rounded text-[10px] border transition ${
                       subOpt === p.id
                         ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200 font-semibold'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {lang === 'ru' ? p.ru : p.en}
@@ -457,15 +408,15 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </div>
             )}
             {cartridgeId === 'infinite_zq' && (
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {(['Z', 'Q'] as ZQWorldOption[]).map((m) => (
                   <button
                     key={m}
                     onClick={() => handleChangeSubOption(m)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                    className={`px-2.5 py-0.5 rounded text-[10px] font-mono border transition ${
                       subOpt === m
                         ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200 font-bold'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {m}
@@ -473,6 +424,66 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 ))}
               </div>
             )}
+          </div>
+        )}
+      </header>
+
+      {/* FULLSCREEN WORKSPACE: Left (PHYSICS) | Center (MATHEMATICS) | Right Sidebar (RECOGNIZED THEORY + LOG) */}
+      <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        {/* ================= LEFT PANEL: PHYSICS (Controls + External World + Detector & Sensor Log) ================= */}
+        <section className="lg:col-span-4 min-h-0 flex flex-col border-r border-slate-800/90 bg-[#090e1a] p-2.5 gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              {lang === 'ru' ? 'ФИЗИКА' : 'PHYSICS'}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={handleStep}
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[10px]"
+              >
+                <StepForward className="w-3 h-3" />
+                {lang === 'ru' ? 'Шаг' : 'Step'}
+              </button>
+              <button
+                onClick={handleFast}
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-200 text-[10px]"
+                title={lang === 'ru' ? 'Выполнить 15 шагов' : 'Run 15 steps'}
+              >
+                <FastForward className="w-3 h-3" />
+                +15
+              </button>
+              <button
+                onClick={handleToggleAuto}
+                title={
+                  autoRun
+                    ? lang === 'ru'
+                      ? 'Поставить на паузу'
+                      : 'Pause auto-run'
+                    : lang === 'ru'
+                    ? `Запустить еще ${AUTO_BATCH_STEPS} шагов (до t=${snap.tick + AUTO_BATCH_STEPS})`
+                    : `Run next ${AUTO_BATCH_STEPS} steps (to t=${snap.tick + AUTO_BATCH_STEPS})`
+                }
+                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-medium transition ${
+                  autoRun
+                    ? 'bg-rose-600/80 border-rose-500 text-white'
+                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                {autoRun ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3 text-emerald-400" />
+                )}
+                {autoRun ? (lang === 'ru' ? 'Пауза' : 'Pause') : lang === 'ru' ? 'Авто' : 'Auto'}
+              </button>
+              <button
+                onClick={handleReset}
+                className="p-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300"
+                title={lang === 'ru' ? 'Сброс' : 'Reset'}
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            </div>
           </div>
 
           {/* UPPER LEFT: Zoomable Physical World Frame (Google-Maps wheel zoom + drag!) */}
@@ -1115,9 +1126,18 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                       {lang === 'ru' ? `Датчик (${pca.rawDim}D) → PCA 10 бит` : `Detector (${pca.rawDim}D) → PCA 10b`}
                     </span>
                   </RichTooltip>
-                  <span className="text-[10px] font-mono text-emerald-300">
-                    {Math.round(pca.totalExplained10 * 100)}% var · MSE {pca.reconstructionMse.toFixed(3)}
-                  </span>
+                  <RichTooltip
+                    title={lang === 'ru' ? 'Качество сжатия PCA' : 'PCA Compression Quality'}
+                    body={
+                      lang === 'ru'
+                        ? '• % var — доля дисперсии (информации) сырого кадра w_t, удержанная 10 главными компонентами.\n• MSE — среднеквадратичная ошибка восстановления кадра из 10-битного кода (0.000 = без потерь).'
+                        : '• % var — fraction of variance (information) of raw frame w_t retained by the 10 principal components.\n• MSE — mean squared reconstruction error from the 10-bit code (0.000 = lossless).'
+                    }
+                  >
+                    <span className="text-[10px] font-mono text-emerald-300 underline decoration-dotted decoration-emerald-500/50 cursor-help">
+                      {Math.round(pca.totalExplained10 * 100)}% var · MSE {pca.reconstructionMse.toFixed(3)}
+                    </span>
+                  </RichTooltip>
                 </div>
 
                 {/* 10-bit vector + eigenvalue bars side by side */}
@@ -1151,15 +1171,29 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                       ))}
                     </div>
                   </div>
-                  <div className="col-span-5 flex items-end gap-0.5 h-10 bg-slate-950/70 border border-slate-800 rounded p-1">
-                    {pca.explainedRatio.map((r, i) => (
-                      <div key={i} className="flex-1 h-full flex items-end">
-                        <div
-                          className="w-full rounded-t bg-gradient-to-t from-indigo-600 to-cyan-400"
-                          style={{ height: `${Math.max(6, Math.min(100, r * 240))}%` }}
-                        />
+                  <div className="col-span-5 space-y-1">
+                    <RichTooltip
+                      title={lang === 'ru' ? 'Спектр главных компонент PCA' : 'PCA Eigenvalue Spectrum'}
+                      body={
+                        lang === 'ru'
+                          ? 'Каждый столбец показывает долю дисперсии λ_k / Σλ_i, которую объясняет k-я главная компонента (PC1..PC10). Если энергия сосредоточена в первых столбцах, сжатие почти без потерь.'
+                          : 'Each bar shows the variance share λ_k / Σλ_i captured by principal component PC1..PC10. Energy concentrated in the first bars means nearly lossless compression.'
+                      }
+                    >
+                      <div className="text-[9px] font-mono text-slate-400 truncate underline decoration-dotted decoration-slate-600 cursor-help">
+                        {lang === 'ru' ? 'Спектр PCA (вклад 10 комп.)' : 'PCA spectrum (10 PCs)'}
                       </div>
-                    ))}
+                    </RichTooltip>
+                    <div className="flex items-end gap-0.5 h-8 bg-slate-950/70 border border-slate-800 rounded p-1">
+                      {pca.explainedRatio.map((r, i) => (
+                        <div key={i} className="flex-1 h-full flex items-end" title={`PC${i + 1}: ${(r * 100).toFixed(1)}%`}>
+                          <div
+                            className="w-full rounded-t bg-gradient-to-t from-indigo-600 to-cyan-400"
+                            style={{ height: `${Math.max(6, Math.min(100, r * 240))}%` }}
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </>
@@ -1213,11 +1247,11 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
           </div>
         </section>
 
-        {/* ================= CENTER PANEL: MATHEMATICS (Primary Bit Relation + Robinson Diagram + Discovered Theory) ================= */}
+        {/* ================= CENTER PANEL: MATHEMATICS (Expanded Robinson Diagram + Compact Current Hypothesis) ================= */}
         <section className="lg:col-span-5 min-h-0 flex flex-col border-r border-slate-800/90 bg-[#080d18] p-2.5 gap-2">
           <div className="flex items-center justify-between shrink-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-              {lang === 'ru' ? 'МАТЕМАТИКА · Память, Диаграмма и Открытая Теория' : 'MATHEMATICS · Memory, Diagram & Discovered Theory'}
+              {lang === 'ru' ? 'МАТЕМАТИКА · Диаграмма и Гипотеза' : 'MATHEMATICS · Diagram & Hypothesis'}
             </span>
             <div className="flex items-center gap-1.5 text-[10px] font-mono">
               <RichTooltip
@@ -1230,7 +1264,7 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </RichTooltip>
               <RichTooltip
                 title={lang === 'ru' ? 'Прямой поток: 10 бит z_t (Физика → Математика)' : 'Forward: 10-bit z_t (Physics → Math)'}
-                body={lang === 'ru' ? 'Сжатый 10-битный сигнал датчика z_t поступает в память для записи первичного предиката.' : 'Compressed 10-bit code z_t enters memory as the primary predicate.'}
+                body={lang === 'ru' ? 'Сжатый 10-битный сигнал датчика z_t поступает в память и обновляет диаграмму.' : 'Compressed 10-bit code z_t enters memory and updates the diagram.'}
               >
                 <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 cursor-help">
                   z_t <ArrowRight className="w-3 h-3" />
@@ -1239,52 +1273,26 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             </div>
           </div>
 
-          {/* 1. Primary Binary Relation: Sent (u_t) / Received (z_t) in bits */}
-          <div className="rounded-xl border border-slate-800 bg-[#0f1624] p-2.5 flex flex-col gap-1.5 shrink-0">
-            <div className="flex items-center justify-between">
-              <RichTooltip
-                title={lang === 'ru' ? 'Первичный бинарный предикат P₀(u_t, z_t)' : 'Primary Binary Predicate P₀(u_t, z_t)'}
-                body={
-                  lang === 'ru'
-                    ? 'Сырая регистрация в памяти: какие биты агент отправил на моторику и какие 10 бит получил от датчика в ответ.'
-                    : 'Raw memory registration: exact motor bits sent vs 10 receptor bits received.'
-                }
-              >
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5 cursor-help">
-                  <Database className="w-3.5 h-3.5" />
-                  {lang === 'ru' ? '1. Реакции «Отправил / Получил» (первичный предикат P₀)' : '1. Sent / Received Reactions (Primary Predicate P₀)'}
-                </span>
-              </RichTooltip>
-              <span className="text-[10px] font-mono text-slate-400">{snap.primaryPairs.length} {lang === 'ru' ? 'зап.' : 'rec.'}</span>
-            </div>
-            <div className="max-h-14 overflow-y-auto space-y-1 pr-1 font-mono text-[10px]">
-              {snap.primaryPairs.length === 0 ? (
-                <div className="text-slate-500 italic">
-                  {lang === 'ru' ? 'Пока нет зарегистрированных пар P₀(u_t, z_t).' : 'No registered P₀(u_t, z_t) pairs yet.'}
-                </div>
-              ) : (
-                snap.primaryPairs.slice(0, 6).map((p) => (
-                  <div key={p.tick} className="rounded bg-slate-950/70 border border-slate-800/80 px-2 py-0.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-500">#{p.tick}</span>
-                    <span className="text-blue-300">{p.sentBits}</span>
-                    <span className="text-slate-500">──►</span>
-                    <span className="text-cyan-300">{p.receivedBits}</span>
-                    <span className="text-emerald-300 truncate">{p.symbolicAtom}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* 2. Robinson Diagram inside Google-Maps ZoomPanFrame */}
-          <div className="flex-[0.85] min-h-[150px] flex flex-col gap-1">
-            <div className="flex items-center justify-between shrink-0">
+          {/* Expanded Robinson Diagram inside Google-Maps ZoomPanFrame */}
+          <div className="flex-1 min-h-[260px] flex flex-col gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 shrink-0">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-                {lang === 'ru' ? '2. Диаграмма Робинсона (колесо мыши — зум)' : '2. Robinson Diagram (mouse wheel zoom)'}
+                {lang === 'ru' ? 'Диаграмма Робинсона (колесо мыши — зум)' : 'Robinson Diagram (mouse wheel zoom)'}
               </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                |D|={snap.totalSymbols} · {lang === 'ru' ? 'атомов' : 'atoms'}: {snap.diagramAtoms.length}
-              </span>
+              <div className="flex items-center gap-2 text-[9px] font-mono">
+                <span className="flex items-center gap-1 text-cyan-300">
+                  <span className="w-2 h-0.5 bg-sky-400 inline-block rounded" /> f / ⊕
+                </span>
+                <span className="flex items-center gap-1 text-indigo-300">
+                  <span className="w-2 h-0.5 bg-indigo-400 inline-block rounded" /> ⊗ / F₂
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="w-2 h-0.5 bg-amber-400 inline-block rounded" /> δ / R_T
+                </span>
+                <span className="text-slate-400">
+                  |D|={snap.totalSymbols} · {lang === 'ru' ? 'атомов' : 'atoms'}: {snap.diagramAtoms.length}
+                </span>
+              </div>
             </div>
             <ZoomPanFrame
               className="flex-1 min-h-0"
@@ -1383,12 +1391,12 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             )}
           </div>
 
-          {/* 3. Packing into Single Formal Theory (Signature + Probabilistic Confidence + Verdicts) */}
-          <div className="flex-[1.2] min-h-0 rounded-xl border border-slate-800 bg-[#0f1624] p-2.5 flex flex-col gap-2 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-1 shrink-0">
+          {/* Compact Current Hypothesis Under Test */}
+          <div className="shrink-0 rounded-xl border border-slate-800 bg-[#0f1624] p-2.5 flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                {lang === 'ru' ? '3. Упаковка в формальную теорию' : '3. Packing into Formal Theory'}
+                {lang === 'ru' ? 'Текущая тестируемая гипотеза' : 'Current Hypothesis Under Test'}
               </span>
               <div className="flex items-center gap-1.5 text-[10px] font-mono">
                 <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">
@@ -1421,70 +1429,61 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
               </div>
             </div>
 
-            {/* Signature Lattice Evolution History */}
-            {snap.signatureHistory.length > 0 && (
-              <div className="flex items-center gap-1 overflow-x-auto pb-0.5 shrink-0 font-mono text-[9px]">
-                {snap.signatureHistory.map((step, idx) => {
-                  const tone =
-                    step.kind === 'init'
-                      ? 'bg-slate-900 border-slate-700 text-slate-300'
-                      : step.kind === 'pack'
-                      ? 'bg-indigo-950/60 border-indigo-500/50 text-indigo-200'
-                      : step.kind === 'reduct'
-                      ? 'bg-amber-950/60 border-amber-500/50 text-amber-200'
-                      : 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200';
-                  return (
-                    <React.Fragment key={`${step.tick}-${idx}`}>
-                      <RichTooltip
-                        title={`Σ_${idx} (t=${step.tick}) · ${step.kind}`}
-                        formula={`{${step.signature.join(', ')}}`}
-                        body={lang === 'ru' ? step.reasonRu : step.reasonEn}
-                      >
-                        <span className={`shrink-0 px-1.5 py-0.5 rounded border cursor-help ${tone}`}>
-                          Σ_{idx} (t={step.tick}): {`{${step.signature.join(', ')}}`}
-                        </span>
-                      </RichTooltip>
-                      {idx < snap.signatureHistory.length - 1 && (
-                        <ArrowRight className="w-3 h-3 text-slate-500 shrink-0" />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Packing Threshold Progress Bar */}
-            <div className="flex items-center gap-2 text-[10px] font-mono shrink-0">
-              <span className="text-slate-400 shrink-0">
-                {snap.factsCollected < snap.factsRequiredForPacking
-                  ? lang === 'ru'
+            {snap.factsCollected < snap.factsRequiredForPacking ? (
+              <div className="flex items-center gap-2 text-[10px] font-mono">
+                <span className="text-slate-400 shrink-0">
+                  {lang === 'ru'
                     ? `До упаковки фактов: ${snap.factsCollected}/${snap.factsRequiredForPacking}`
-                    : `Until packing: ${snap.factsCollected}/${snap.factsRequiredForPacking}`
-                  : lang === 'ru'
-                  ? `Упаковка активна (фактов: ${snap.factsCollected})`
-                  : `Packing active (facts: ${snap.factsCollected})`}
-              </span>
-              <div className="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-                <div
-                  className={`h-full transition-all ${
-                    snap.factsCollected >= snap.factsRequiredForPacking ? 'bg-emerald-400' : 'bg-amber-400'
-                  }`}
-                  style={{
-                    width: `${Math.min(100, (snap.factsCollected / snap.factsRequiredForPacking) * 100)}%`,
-                  }}
-                />
-              </div>
-              {snap.discoveries.slice(0, 2).map((d, i) => (
-                <span key={i} className="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-indigo-200 shrink-0">
-                  {d}
+                    : `Until packing: ${snap.factsCollected}/${snap.factsRequiredForPacking}`}
                 </span>
-              ))}
-            </div>
+                <div className="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                  <div
+                    className="h-full transition-all bg-amber-400"
+                    style={{
+                      width: `${Math.min(100, (snap.factsCollected / snap.factsRequiredForPacking) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : featuredHypothesis ? (
+              (() => {
+                const ax = featuredHypothesis;
+                const pct = Math.round(ax.confidence * 100);
+                return (
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[12px] text-cyan-100 min-w-0 flex-1 overflow-x-auto">
+                        <MathFormula latex={ax.schema.latex} />
+                      </div>
+                      <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full border shrink-0 ${statusBadge(ax.status)}`}>
+                        {statusLabel(ax.status)} · {ax.trials}/{ax.confirmTarget}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${
+                            ax.status === 'confirmed_practice' ? 'bg-emerald-400' : 'bg-cyan-400'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-300 w-14 text-right">
+                        P = {pct}%
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
+                      <span className="truncate">{lang === 'ru' ? ax.schema.descRu : ax.schema.descEn}</span>
+                      {ax.witness && <span className="font-mono text-emerald-300 shrink-0">{ax.witness}</span>}
+                    </div>
+                  </div>
+                );
+              })()
+            ) : null}
 
-            {/* Verdict Banner (especially clear for random noise or RCF discoveries) */}
             {snap.verdictBanner && (
               <div
-                className={`rounded-md border px-2 py-1 text-[10px] font-medium shrink-0 ${
+                className={`rounded-md border px-2 py-1 text-[10px] font-medium ${
                   snap.verdictBanner.status === 'law_found'
                     ? 'border-emerald-500/45 bg-emerald-950/25 text-emerald-200'
                     : snap.verdictBanner.status === 'no_tame_law'
@@ -1495,149 +1494,45 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 {lang === 'ru' ? snap.verdictBanner.textRu : snap.verdictBanner.textEn}
               </div>
             )}
-
-            {/* Axioms with Probabilistic Confidence & Verdicts */}
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-              {(() => {
-                const basisAxioms = snap.axioms.filter(
-                  (a) =>
-                    a.status === 'confirmed_practice' ||
-                    a.status === 'testing' ||
-                    a.status === 'waiting_data'
-                );
-                const leanPrunedAxioms = snap.axioms.filter(
-                  (a) => a.status === 'derived_lean' || a.status === 'impossible_lean'
-                );
-                const refutedAxioms = snap.axioms.filter((a) => a.status === 'refuted');
-                const renderRow = (ax: (typeof snap.axioms)[number]) => {
-                  const pct = Math.round(ax.confidence * 100);
-                  const isDerived = ax.status === 'derived_lean';
-                  const isImpossible = ax.status === 'impossible_lean';
-                  const isPruned = isDerived || isImpossible;
-                  return (
-                    <div
-                      key={ax.schema.id}
-                      className={`rounded-lg border p-2 text-[11px] ${
-                        ax.status === 'waiting_data'
-                          ? 'border-slate-800/70 bg-slate-950/30 opacity-65'
-                          : isDerived
-                          ? 'border-violet-400/40 bg-violet-950/20'
-                          : isImpossible
-                          ? 'border-fuchsia-400/40 bg-fuchsia-950/15'
-                          : ax.status === 'refuted'
-                          ? 'border-rose-500/30 bg-rose-950/15'
-                          : 'border-slate-800 bg-slate-950/70'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-[12px] text-cyan-100 min-w-0 flex-1 overflow-x-auto">
-                          <MathFormula latex={ax.schema.latex} />
-                        </div>
-                        <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full border shrink-0 ${statusBadge(ax.status)}`}>
-                          {statusLabel(ax.status)} ·{' '}
-                          {isPruned
-                            ? lang === 'ru'
-                              ? '0 опытов'
-                              : '0 trials'
-                            : `${ax.trials}/${ax.confirmTarget}`}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                          <div
-                            className={`h-full transition-all ${
-                              isDerived
-                                ? 'bg-violet-400'
-                                : isImpossible
-                                ? 'bg-fuchsia-500'
-                                : ax.status === 'refuted'
-                                ? 'bg-rose-500'
-                                : ax.status === 'confirmed_practice'
-                                ? 'bg-emerald-400'
-                                : 'bg-cyan-400'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="font-mono text-[10px] text-slate-300 w-16 text-right">
-                          P = {pct}%
-                        </span>
-                      </div>
-                      {isPruned && ax.deduction ? (
-                        <div className="mt-1 space-y-1">
-                          <div className="text-[10px] text-slate-200 overflow-x-auto">
-                            <MathFormula latex={ax.deduction.sequentLatex} />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-950/80 border border-violet-500/35 text-violet-200">
-                              Lean: {ax.deduction.leanTheoremName}
-                            </span>
-                            <button
-                              onClick={() => setShowLean(true)}
-                              className="text-[9px] font-mono text-cyan-300 hover:text-cyan-200 underline"
-                            >
-                              {lang === 'ru' ? 'Код доказательства' : 'Proof code'}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1 mt-0.5">
-                          <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
-                            <span>{lang === 'ru' ? ax.schema.descRu : ax.schema.descEn}</span>
-                            {ax.witness && <span className="font-mono text-emerald-300 shrink-0">{ax.witness}</span>}
-                          </div>
-                          {(ax.status === 'confirmed_practice' || ax.status === 'derived_lean') &&
-                            ax.schema.registryAnchorId && (
-                              <button
-                                onClick={() => openRegistryAt(ax.schema.registryAnchorId)}
-                                className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950/40 hover:bg-amber-900/50 border border-amber-400/40 text-amber-200 transition"
-                              >
-                                ↗ {lang === 'ru' ? `В справочник: ${ax.schema.registryLawRu}` : `Encyclopedia: ${ax.schema.registryLawEn}`}
-                              </button>
-                            )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                };
-                return (
-                  <>
-                    {basisAxioms.map(renderRow)}
-                    {leanPrunedAxioms.length > 0 && (
-                      <div className="pt-1 space-y-1.5">
-                        <button
-                          onClick={() => setShowLeanPrunedInline((v) => !v)}
-                          className="w-full text-left px-2 py-1 rounded border border-violet-400/35 bg-violet-950/20 hover:bg-violet-950/35 text-[10px] font-mono text-violet-200 transition"
-                        >
-                          {lang === 'ru'
-                            ? `Отсечено Lean 4: следствия и противоречия (${leanPrunedAxioms.length}) — ${showLeanPrunedInline ? 'скрыть' : 'показать'}`
-                            : `Pruned by Lean 4: consequences & impossibilities (${leanPrunedAxioms.length}) — ${showLeanPrunedInline ? 'hide' : 'show'}`}
-                        </button>
-                        {showLeanPrunedInline && leanPrunedAxioms.map(renderRow)}
-                      </div>
-                    )}
-                    {refutedAxioms.length > 0 && (
-                      <div className="pt-1 space-y-1.5">
-                        <button
-                          onClick={() => setShowRefutedInline((v) => !v)}
-                          className="w-full text-left px-2 py-1 rounded border border-rose-500/30 bg-rose-950/15 hover:bg-rose-950/25 text-[10px] font-mono text-rose-300 transition"
-                        >
-                          {lang === 'ru'
-                            ? `Опровергнуто опытом (${refutedAxioms.length}) — ${showRefutedInline ? 'скрыть' : 'показать'}`
-                            : `Refuted by observation (${refutedAxioms.length}) — ${showRefutedInline ? 'hide' : 'show'}`}
-                        </button>
-                        {showRefutedInline && refutedAxioms.map(renderRow)}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
           </div>
         </section>
 
-        {/* ================= RIGHT SIDEBAR: LIVE OBSERVATION & EXPLANATION LOG ================= */}
+        {/* ================= RIGHT SIDEBAR: RECOGNIZED THEORY + LOG + COPYRIGHT ================= */}
         <aside className="lg:col-span-3 min-h-0 flex flex-col bg-[#0a0f1c] p-2.5 gap-2">
+          {/* Recognized Theory Signal Button directly above Observation Log */}
+          <button
+            onClick={() => setShowTheory(true)}
+            className={`w-full shrink-0 flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg border text-[11px] transition ${
+              snap.recognizedTheory
+                ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-md shadow-red-600/40 font-semibold'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${snap.recognizedTheory ? 'text-yellow-200' : 'text-slate-400'}`} />
+              <span className="truncate">
+                {snap.recognizedTheory
+                  ? lang === 'ru'
+                    ? `Теория распознана: ${snap.recognizedTheory.shortRu}`
+                    : `Recognized: ${snap.recognizedTheory.shortEn}`
+                  : lang === 'ru'
+                  ? 'Открытая теория'
+                  : 'Discovered Theory'}
+              </span>
+            </span>
+            <span
+              className={`font-mono text-[10px] px-1.5 rounded shrink-0 ${
+                snap.recognizedTheory
+                  ? 'bg-red-950/70 text-red-100 border border-red-300/40'
+                  : 'bg-slate-950 text-slate-400'
+              }`}
+            >
+              {snap.recognizedTheory
+                ? snap.recognizedTheory.matchedCount
+                : snap.axioms.filter((a) => a.confidence > 0).length}
+            </span>
+          </button>
+
           <div className="flex items-center justify-between shrink-0 border-b border-slate-800 pb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
               <ScrollText className="w-3.5 h-3.5 text-cyan-400" />
@@ -1650,8 +1545,8 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
             {snap.narrative.length === 0 ? (
               <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 leading-relaxed">
                 {lang === 'ru'
-                  ? 'Нажмите «Шаг +1» (или кнопки действий в комнате), чтобы потактово проследить путь сигнала: Моторика ЦНС → Физический мир → Датчик → Сжатие PCA → Диаграмма Робинсона → Открытая теория.'
-                  : 'Click "Step +1" (or manual room buttons) to trace each tick: CNS Motor → World → Detector → PCA → Robinson Diagram → Discovered Theory.'}
+                  ? 'Нажмите «Шаг» или «Авто» на панели «Физика», чтобы потактово проследить путь сигнала и рождение открытой теории.'
+                  : 'Click "Step" or "Auto" in the Physics panel to trace signal flow and theory discovery tick by tick.'}
               </div>
             ) : (
               snap.narrative.map((entry) => {
@@ -1691,6 +1586,25 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                 );
               })
             )}
+          </div>
+
+          {/* Footer with mathem.at copyright & quick Lean 4 export */}
+          <div className="shrink-0 pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[10px] font-mono text-slate-400">
+            <a
+              href="https://mathem.at"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-cyan-300 transition underline decoration-dotted decoration-slate-600"
+            >
+              © mathem.at
+            </a>
+            <button
+              onClick={() => setShowLean(true)}
+              className="flex items-center gap-1 text-cyan-300 hover:text-cyan-200 transition"
+            >
+              <FileCode2 className="w-3 h-3" />
+              Lean 4
+            </button>
           </div>
         </aside>
       </main>
