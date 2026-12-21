@@ -218,7 +218,7 @@ export class ProjectiveCP1Cartridge implements UniversalCartridge {
       sched.push({ quad: orbitQuadList[r], noise: 0 });
       sched.push({ quad: orbitQuadList[r], noise: 1 });
     }
-    // 2. Full D_4 / Klein V_4 harmonic symmetry orbits + non-symmetric triples (a, c, b, d')
+    // 2. Harmonic pair-symmetry orbits (V_4 plus the λ = −1 swaps) + non-symmetric triples (a, c, b, d')
     const added = new Set<string>();
     const pushQ = (q: [number, number, number, number], idxSeed: number) => {
       const key = q.join(',');
@@ -1845,8 +1845,8 @@ export class NonAssocLoop8Cartridge implements WorldCartridge {
   readonly actionCount = 1;
   readonly titleRu = 'Лупа (8)';
   readonly titleEn = 'Loop (8)';
-  readonly subtitleRu = 'Неассоциативная некоммутативная лупа порядка 8: 2 переставленные ячейки в таблице Z₂³';
-  readonly subtitleEn = 'Non-associative non-commutative loop of order 8: 2 swapped cells in Z₂³';
+  readonly subtitleRu = 'Неассоциативная некоммутативная лупа порядка 8: 4 измененные клетки (интеркалатный подквадрат 2×2) в таблице Z₂³';
+  readonly subtitleEn = 'Non-associative non-commutative loop of order 8: 4 changed cells (2×2 intercalate) in Z₂³';
 
   private readonly table: number[][];
   private readonly perm: number[] = [6, 3, 0, 5, 2, 7, 1, 4]; // fixed scrambled 3-bit labels (e = 110)

@@ -80,13 +80,18 @@ describe('Single-Theory Unified UniversalAgent (Full 6-Stage Pipeline)', () => {
     const cart = createCartridge('infinite_zq');
     cart.setSubOption?.('Z_mixed');
     const agent = new UniversalAgent(cart);
-    agent.runSteps(100);
+    agent.runSteps(200);
     const snap = agent.getSnapshot();
 
     expect(snap.discoveryMode).toBe('mode2_invention');
     expect(snap.signature).toContain('R');
     expect(snap.signature).toContain('⊕_inv');
     expect(snap.signature).toContain('⊗_inv');
+    const firstSplit = snap.signatureHistory.findIndex((h) => h.signature.includes('⊕_inv'));
+    expect(firstSplit).toBeGreaterThan(0);
+    expect(
+      snap.signatureHistory.slice(firstSplit).every((h) => h.signature.includes('⊕_inv') && h.signature.includes('⊗_inv'))
+    ).toBe(true);
     expect(snap.axioms.find((a) => a.schema.id === 'mode2_def_c0_c1')?.status).toBe('confirmed_practice');
     expect(snap.axioms.find((a) => a.schema.id === 'mode2_split_add')?.status).toBe('confirmed_practice');
     expect(snap.axioms.find((a) => a.schema.id === 'mode2_split_mul')?.status).toBe('confirmed_practice');

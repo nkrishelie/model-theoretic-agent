@@ -207,8 +207,15 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
     }
   };
 
-  const statusLabel = (status: string) => {
+  const foundOnData = (ax: { status: string; schema: { kind?: string; registryLawRu?: string; registryLawEn?: string } }) =>
+    ax.status === 'confirmed_practice' && !(ax.schema.registryLawRu || ax.schema.registryLawEn);
+  const isSchemeCard = (ax: { status: string; schema: { kind?: string; registryLawRu?: string; registryLawEn?: string } }) =>
+    ax.status === 'confirmed_practice' && ax.schema.kind === 'mode2_synthesized' && !foundOnData(ax);
+
+  const statusLabel = (status: string, dataFound = false, scheme = false) => {
     if (lang === 'ru') {
+      if (dataFound) return 'найдено на данных';
+      if (scheme) return 'схема режима II';
       if (status === 'confirmed_practice') return 'принято практикой';
       if (status === 'derived_lean') return 'теорема Lean 4';
       if (status === 'impossible_lean') return 'невозможно · Lean 4';
@@ -216,6 +223,8 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
       if (status === 'testing') return 'тестируется';
       return 'ждет данных';
     }
+    if (dataFound) return 'found in data';
+    if (scheme) return 'mode II scheme';
     if (status === 'confirmed_practice') return 'confirmed';
     if (status === 'derived_lean') return 'Lean 4 theorem';
     if (status === 'impossible_lean') return 'impossible · Lean 4';
@@ -1420,8 +1429,16 @@ export const UniversalLab: React.FC<UniversalLabProps> = ({ lang, setLang }) => 
                       <div className="text-[12px] text-cyan-100 min-w-0 flex-1 overflow-x-auto">
                         <MathFormula latex={ax.schema.latex} />
                       </div>
-                      <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full border shrink-0 ${statusBadge(ax.status)}`}>
-                        {statusLabel(ax.status)} · {ax.trials}/{ax.confirmTarget}
+                      <span
+                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full border shrink-0 ${
+                          foundOnData(ax)
+                            ? 'bg-amber-400/25 text-amber-50 border-amber-300/70'
+                            : isSchemeCard(ax)
+                            ? 'bg-sky-400/25 text-sky-50 border-sky-300/70'
+                            : statusBadge(ax.status)
+                        }`}
+                      >
+                        {statusLabel(ax.status, foundOnData(ax), isSchemeCard(ax))} · {ax.trials}/{ax.confirmTarget}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">

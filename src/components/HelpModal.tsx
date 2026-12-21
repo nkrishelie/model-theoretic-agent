@@ -20,7 +20,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
           },
           {
             title: '2. Режим I (банк теорий) и Режим II (синтез вне банка)',
-            body: 'Режим I упаковывает функциональный поток схемными аксиомами из нейтральной библиотеки (кольца, поля, группы, RCF). Режим II включается автоматически, когда канал нефункционален или не укладывается в банк: на смешанном канале ⟨Z; R⟩ он изобретает определимые операции ⊕_inv и ⊗_inv, на ℂℙ¹ находит 3 коротких тождества тернарного оператора H(a,b,c) (из которых Lean 4 выводит инвариантность группы Клейна V₄), а на неассоциативной лупе порядка 8 строит короткие тождества показателя 2.',
+            body: 'Режим I упаковывает функциональный поток схемными аксиомами из нейтральной библиотеки (кольца, поля, группы, RCF). Режим II включается автоматически, когда канал нефункционален или не укладывается в банк: на смешанном канале ⟨Z; R⟩ он конструктивно исполняет схему расщепления и получает ⊕_inv и ⊗_inv, на ℂℙ¹ перебирает термы глубины ≤ 2 и находит короткие тождества H(a,b,c) (из которых Lean 4 выводит инвариантность группы Клейна V₄), а на неассоциативной лупе порядка 8 тем же перебором находит короткие тождества показателя 2.',
           },
           {
             title: '3. Внешний мир и единый датчик w_t',
@@ -54,7 +54,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
           },
           {
             title: '2. Mode I (Theory Bank) & Mode II (Invention Outside Bank)',
-            body: 'Mode I packs functional streams using neutral axiom schemas (rings, fields, groups, RCF). Mode II triggers automatically when a channel is non-functional or falls outside the bank: on mixed ⟨Z; R⟩ it invents definable ⊕_inv and ⊗_inv, on ℂℙ¹ it discovers 3 short identities of ternary H(a,b,c) (from which Lean 4 derives Klein V₄ invariance), and on Loop₈ it mines short exponent-2 identities.',
+            body: 'Mode I packs functional streams using neutral axiom schemas (rings, fields, groups, RCF). Mode II triggers automatically when a channel is non-functional or falls outside the bank: on mixed ⟨Z; R⟩ it constructively executes the splitting scheme and obtains ⊕_inv and ⊗_inv, on ℂℙ¹ it enumerates terms of depth ≤ 2 and finds short identities of H(a,b,c) (from which Lean 4 derives Klein V₄ invariance), and on Loop₈ the same search finds short exponent-2 identities.',
           },
           {
             title: '3. External World & Single Detector w_t',

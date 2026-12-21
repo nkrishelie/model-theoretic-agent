@@ -75,7 +75,14 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
     const isPruned = isDerived || isImpossible;
     const isRefuted = ax.status === 'refuted';
     const isWaiting = ax.status === 'waiting_data';
-    const cardTone = isConfirmed
+    const foundOnData =
+      isConfirmed && !(ax.schema.registryLawRu || ax.schema.registryLawEn);
+    const isScheme = ax.schema.kind === 'mode2_synthesized' && !foundOnData && isConfirmed;
+    const cardTone = foundOnData
+      ? 'border-amber-400/70 bg-amber-950/30'
+      : isScheme
+      ? 'border-sky-400/70 bg-sky-950/30'
+      : isConfirmed
       ? 'border-emerald-500/45 bg-emerald-950/20'
       : isDerived
       ? 'border-violet-400/45 bg-violet-950/20'
@@ -86,7 +93,11 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
       : isWaiting
       ? 'border-slate-800/80 bg-slate-950/40 opacity-75'
       : 'border-cyan-500/35 bg-cyan-950/15';
-    const badgeTone = isConfirmed
+    const badgeTone = foundOnData
+      ? 'bg-amber-400/25 text-amber-50 border-amber-300/70'
+      : isScheme
+      ? 'bg-sky-400/25 text-sky-50 border-sky-300/70'
+      : isConfirmed
       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
       : isDerived
       ? 'bg-violet-500/20 text-violet-200 border-violet-400/45'
@@ -99,7 +110,11 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
       : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/45';
     const statusLabel =
       lang === 'ru'
-        ? isConfirmed
+        ? foundOnData
+          ? 'найдено на данных'
+          : isScheme
+          ? 'схема режима II'
+          : isConfirmed
           ? 'принято практикой'
           : isDerived
           ? 'следствие теории · Lean 4'
@@ -110,6 +125,10 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
           : isWaiting
           ? 'ждет данных'
           : 'тестируется'
+        : foundOnData
+        ? 'found in data'
+        : isScheme
+        ? 'mode II scheme'
         : isConfirmed
         ? 'confirmed'
         : isDerived
@@ -150,6 +169,10 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
                   ? 'bg-fuchsia-500'
                   : isRefuted
                   ? 'bg-rose-500'
+                  : foundOnData
+                  ? 'bg-amber-400'
+                  : isScheme
+                  ? 'bg-sky-400'
                   : isConfirmed
                   ? 'bg-emerald-400'
                   : 'bg-cyan-400'
@@ -165,6 +188,10 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
                 ? 'text-fuchsia-200'
                 : isRefuted
                 ? 'text-rose-300'
+                : foundOnData
+                ? 'text-amber-100'
+                : isScheme
+                ? 'text-sky-100'
                 : isConfirmed
                 ? 'text-emerald-300'
                 : 'text-cyan-200'
@@ -174,6 +201,20 @@ export const TheoryModal: React.FC<TheoryModalProps> = ({
           </span>
         </div>
 
+        {foundOnData && (
+          <div className="text-[12px] font-semibold text-amber-100 leading-snug">
+            {lang === 'ru'
+              ? 'Вне справочника: тождество найдено перебором на наблюдениях.'
+              : 'Outside the catalog: identity found by search on the observations.'}
+          </div>
+        )}
+        {isScheme && (
+          <div className="text-[12px] font-semibold text-sky-100 leading-snug">
+            {lang === 'ru'
+              ? 'Схема расщепления исполнена на наблюдениях. Справочник только называет результат.'
+              : 'The splitting scheme was executed on the observations. The catalog only names the result.'}
+          </div>
+        )}
         <div className="text-[11px] text-slate-300 leading-snug">
           {lang === 'ru' ? ax.schema.descRu : ax.schema.descEn}
         </div>

@@ -953,6 +953,12 @@ export class UniversalAgent {
           sigExpanded = true;
           reasonRu = 'Провал ∀-законов в {f} → экспансия сигнатуры вторым оператором F₂';
           reasonEn = 'Failure of ∀-laws in {f} → expanding signature with second operator F₂';
+        } else if (lastSig && lastSig.signature.some((sym) => !signature.includes(sym))) {
+          reasonRu = 'Символы предыдущей сигнатуры на текущей диаграмме не подтвердились';
+          reasonEn = 'Symbols of the previous signature are not confirmed on the current diagram';
+        } else if (lastSig && signature.length > lastSig.signature.length) {
+          reasonRu = 'Расширение сигнатуры определимыми операциями / константами dcl(∅)';
+          reasonEn = 'Signature expanded with definable operators / constants in dcl(∅)';
         }
         this.signatureHistory.push({
           tick: this.tick,
@@ -1581,7 +1587,7 @@ export class UniversalAgent {
         discoveries.push(`c₀ = ${this.c0Sym} ∈ dcl(∅)`);
       }
       this.evalBinaryLaws(this.bin0.size > 0 ? this.bin0 : this.bin1, objs, axioms);
-      // Mode II-B fallback: when standard group associativity fails (e.g. Loop₈), mine short depth-≤2 laws
+      // Mode II-B fallback: when associativity fails (e.g. Loop₈), search depth-≤2 identities
       const assocAx = axioms.find((a) => a.schema.id === 'b_assoc');
       if (assocAx?.status === 'refuted') {
         this.discoveryMode = 'mode2_invention';
