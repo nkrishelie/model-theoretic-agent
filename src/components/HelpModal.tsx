@@ -46,6 +46,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
             title: '8. Как работает отсев гипотез Lean 4 на статическом сайте',
             body: 'На бесплатном Vercel нет ни Python, ни сервера Lean 4: прямо в браузере работают быстрые детерминированные правила логического отсева на TypeScript, которые мгновенно отсекают следствия (T ⊢ φ) и противоречия (T ⊢ ¬φ) до запуска опытов. Каждое такое правило предварительно доказано без sorry и проверено настоящим компилятором Lean 4.36.0 в автотестах репозитория. В окне «Открытая теория» можно посмотреть сертификат доказательств (.lean). Отдельный «Справочник теорий» сопоставляет открытые формулы с классическими теориями.',
           },
+          {
+            title: '9. Чем это отличается от дерева решений?',
+            body: 'Дерево решений можно считать вырожденным частным случаем: оно строит бескванторное разбиение пространства по унарным порогам, что похоже на расщепление узла при противоречии в данных. Но теоретико-модельный агент идет дальше: он восстанавливает многоместные отношения и тождества, использует кванторы для выделения констант (dcl(∅)) и новых сортов (M^eq), управляет решеткой сигнатур через группу автоморфизмов Aut(M) (экспансия и обратимый редукт) и ставит активные эксперименты для различения неэквивалентных моделей одной диаграммы (Z против Q).',
+          },
         ]
       : [
           {
@@ -79,6 +83,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose, lang }) => 
           {
             title: '8. How Lean 4 Deductive Pruning Runs on a Static Website',
             body: 'Static Vercel hosting has no Python or Lean 4 server: the browser executes fast deterministic TypeScript pruning rules directly, eliminating consequences (T ⊢ φ) and contradictions (T ⊢ ¬φ) with zero wasted trials. Every rule is formally proved with zero sorry and checked by the real Lean 4.36.0 compiler in the repository test suite. Inside "Discovered Theory", you can inspect the .lean proof certificate. The separate "Theory Encyclopedia" matches confirmed formulas against classical theories.',
+          },
+          {
+            title: '9. How Does This Differ from a Decision Tree?',
+            body: 'A decision tree can be viewed as a degenerate special case: it constructs a quantifier-free partition using unary thresholds, which resembles splitting a cluster when observations disagree. A model-theoretic agent goes further: it recovers multi-place relations and identities, uses quantifiers to isolate definable constants (dcl(∅)) and new sorts (M^eq), navigates the signature lattice via the automorphism group Aut(M) (expansion and reversible reduct), and runs active experiments to separate elementarily inequivalent models of the same finite diagram (Z vs Q).',
           },
         ];
 
